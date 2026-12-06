@@ -46,10 +46,18 @@ class Worker:
             log.info("sweeper", extra=res)
 
     def consume(self):
+        backoff = 1.0
         while not self.stop.is_set():
             wait = 0 if self.queue.__class__.__name__ == "MemoryQueue" else 10
-            msgs = self.queue.receive(max_messages=self.concurrency, wait_seconds=wait,
-                                      visibility=get_settings().job_lease_seconds)
+            try:
+                msgs = self.queue.receive(max_messages=self.concurrency, wait_seconds=wait,
+                                          visibility=get_settings().job_lease_seconds)
+            except Exception:  # noqa: BLE001 - queue unreachable (network, restart): back off, never exit
+                log.exception("queue receive failed", extra={"retry_in_s": backoff})
+                self.stop.wait(backoff)
+                backoff = min(backoff * 2, 30.0)
+                continue
+            backoff = 1.0
             if not msgs:
                 self.stop.wait(1 if wait == 0 else 0)
                 continue
