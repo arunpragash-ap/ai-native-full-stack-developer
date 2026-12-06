@@ -209,10 +209,15 @@ def current_config_hash(db: Session, cfg: ModelConfig) -> str:
                                      "temperature": cfg.temperature, "allow_fallback": cfg.allow_fallback}))
 
 
-def build_execution_snapshot(db: Session, cfg: ModelConfig, *, purpose: str) -> dict:
-    """Everything the worker needs, resolved BEFORE queuing. The worker never reads the live registry."""
+def build_execution_snapshot(db: Session, cfg: ModelConfig, *, purpose: str,
+                             prompt_override: PromptVersion | None = None) -> dict:
+    """Everything the worker needs, resolved BEFORE queuing. The worker never reads the live registry.
+
+    prompt_override (prompt_test jobs only) swaps in another prompt version, usually an unpublished
+    draft. Its templates are copied into the snapshot, so later draft edits do not change the result.
+    """
     model = db.get(LlmModel, cfg.llm_model_id)
-    prompt = db.get(PromptVersion, cfg.prompt_version_id)
+    prompt = prompt_override or db.get(PromptVersion, cfg.prompt_version_id)
     crit = db.get(CriteriaSetVersion, cfg.criteria_set_version_id)
     fallback = None
     # Fallback is never allowed for regression (dataset) jobs: a candidate must pass on its own answers.
@@ -221,11 +226,16 @@ def build_execution_snapshot(db: Session, cfg: ModelConfig, *, purpose: str) -> 
                                                LlmModel.key == model.fallback_model_key,
                                                LlmModel.enabled.is_(True))).scalars().first()
         fallback = model_spec_dict(fb) if fb else None
+    name, cfg_hash = cfg.name, cfg.config_hash
+    if prompt_override is not None:
+        name = f"{cfg.name} + {prompt.name} v{prompt.version} ({prompt.status})"
+        cfg_hash = sha(config_effective(db, {"model": model, "prompt": prompt, "criteria": crit,
+                                             "temperature": cfg.temperature, "allow_fallback": cfg.allow_fallback}))
     return {
-        "config_id": str(cfg.id), "config_name": cfg.name, "config_hash": cfg.config_hash,
+        "config_id": str(cfg.id), "config_name": name, "config_hash": cfg_hash,
         "model": model_spec_dict(model), "fallback_model": fallback,
         "prompt": {"id": str(prompt.id), "name": prompt.name, "version": prompt.version,
-                   "hash": prompt.content_hash, "templates": prompt.templates},
+                   "hash": prompt.content_hash, "status": prompt.status, "templates": dict(prompt.templates)},
         "criteria": {"version_id": str(crit.id), "version": crit.version, "hash": crit.content_hash,
                      **criteria_payload(crit)},
         "temperature": cfg.temperature,

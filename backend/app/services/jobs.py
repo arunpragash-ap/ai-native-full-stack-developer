@@ -33,15 +33,15 @@ from app.services import knowledge
 from app.services.config_service import build_execution_snapshot
 
 log = logging.getLogger("app.jobs")
-PURPOSES = {"production", "playground", "dataset", "consistency"}
+PURPOSES = {"production", "playground", "dataset", "consistency", "prompt_test"}
 
 
 # ---------------- enqueue ----------------
 
 def create_job(db: Session, org_id: uuid.UUID, conversation_id, config_id, *, purpose: str = "production",
                idempotency_key: str | None = None, created_by: uuid.UUID | None = None,
-               regression_run_id: uuid.UUID | None = None, playground_run_id: uuid.UUID | None = None
-               ) -> tuple[EvalJob, bool]:
+               regression_run_id: uuid.UUID | None = None, playground_run_id: uuid.UUID | None = None,
+               prompt_override=None) -> tuple[EvalJob, bool]:
     """Returns (job, created). Same idempotency key -> same job. Identical active job -> 409."""
     if purpose not in PURPOSES:
         raise Invalid(f"purpose must be one of {sorted(PURPOSES)}")
@@ -56,7 +56,8 @@ def create_job(db: Session, org_id: uuid.UUID, conversation_id, config_id, *, pu
                   regression_run_id=regression_run_id, playground_run_id=playground_run_id,
                   idempotency_key=idempotency_key, created_by=created_by, status="pending",
                   max_attempts=get_settings().job_max_attempts,
-                  execution_snapshot=build_execution_snapshot(db, cfg, purpose=purpose))
+                  execution_snapshot=build_execution_snapshot(db, cfg, purpose=purpose,
+                                                              prompt_override=prompt_override))
     try:
         with db.begin_nested():
             db.add(job)

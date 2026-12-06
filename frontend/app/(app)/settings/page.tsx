@@ -3,9 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorBox, PageHeader, td, th } from "@/components/ui";
+import Link from "next/link";
+import { Badge, Button, Card, Empty, ErrorBox, LabelBadge, PageHeader, td, th } from "@/components/ui";
 import { api, fmt } from "@/lib/api";
-import type { ModelConfig } from "@/lib/types";
+import type { Conversation, Label, ModelConfig } from "@/lib/types";
 import { can, useMe } from "../../providers";
 
 const input = "rounded-md border border-gray-300 px-2 py-1.5 text-sm";
@@ -354,6 +355,7 @@ function Prompts() {
               {p.status === "published" ? `Published ${fmt.date(p.published_at)}. Immutable.` : "Draft. Editable until published."} {p.notes}
             </div>
             <ErrorBox error={save.error ?? publish.error ?? newVersion.error} />
+            {can(me, "config:write") && <PromptTest promptId={p.id} unsaved={!!draft} isDraft={p.status === "draft"} />}
             <div className="space-y-3">
               {Object.entries(templates).map(([stage, text]) => (
                 <div key={stage}>
@@ -371,6 +373,151 @@ function Prompts() {
           </Card>
         )}
       </div>
+    </div>
+  );
+}
+
+// Runs this prompt version on one conversation as a prompt_test job (never production) and compares
+// the result with the conversation's latest production evaluation.
+interface PromptTestRow {
+  job_id: string;
+  status: string;
+  error: string | null;
+  conversation_id: string;
+  conversation_subject: string | null;
+  base_config: string;
+  prompt_hash: string;
+  created_at: string;
+  evaluation: { id: string; overall_score: number; compliance_label: Label; cost_usd: number; latency_ms: number } | null;
+}
+
+function PromptTest({ promptId, unsaved, isDraft }: { promptId: string; unsaved: boolean; isDraft: boolean }) {
+  const qc = useQueryClient();
+  const [conv, setConv] = useState("");
+  const [base, setBase] = useState("");
+  const convs = useQuery({ queryKey: ["pg-convs"], queryFn: () => api<{ items: Conversation[] }>("/api/conversations?limit=200") });
+  const configs = useQuery({ queryKey: ["configs"], queryFn: () => api<{ items: ModelConfig[] }>("/api/model-configs") });
+  const tests = useQuery({
+    queryKey: ["prompt-tests", promptId],
+    queryFn: () => api<{ items: PromptTestRow[] }>(`/api/prompts/${promptId}/tests`),
+    refetchInterval: (q) => (q.state.data?.items.some((t) => !["succeeded", "failed", "cancelled"].includes(t.status)) ? 1000 : false),
+  });
+  const latest = tests.data?.items[0];
+  const prodEval = useQuery({
+    queryKey: ["conversation", latest?.conversation_id],
+    queryFn: () => api<Conversation>(`/api/conversations/${latest!.conversation_id}`),
+    enabled: !!latest?.evaluation,
+  });
+  const production = prodEval.data?.evaluations?.find((e) => e.purpose === "production");
+  const run = useMutation({
+    mutationFn: () => api(`/api/prompts/${promptId}/test`, { method: "POST", json: { conversation_id: conv, base_config_id: base || undefined } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["prompt-tests", promptId] }),
+  });
+  return (
+    <div className="mb-4 rounded-md border border-indigo-100 bg-indigo-50/40 p-3">
+      <div className="mb-2 text-sm font-medium">
+        {isDraft ? "Test this draft before publishing" : "Test this prompt version"}{" "}
+        <span className="font-normal text-gray-500">(runs as a prompt test; never counted in dashboards, reports or the review queue)</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <select className={`${input} min-w-64 flex-1`} value={conv} onChange={(e) => setConv(e.target.value)}>
+          <option value="">Conversation…</option>
+          {convs.data?.items.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.subject || c.external_id || c.id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+        <select className={input} value={base} onChange={(e) => setBase(e.target.value)} title="Model, criteria and temperature come from this configuration">
+          <option value="">Base: production configuration</option>
+          {configs.data?.items.map((c) => (
+            <option key={c.id} value={c.id}>
+              Base: {c.name}
+            </option>
+          ))}
+        </select>
+        <Button disabled={!conv || unsaved || run.isPending} onClick={() => run.mutate()} title={unsaved ? "Save the draft first" : undefined}>
+          Run test
+        </Button>
+      </div>
+      {unsaved && <div className="mt-1 text-xs text-amber-700">Save the draft first: the test uses the saved version.</div>}
+      <ErrorBox error={run.error} />
+      {latest && (
+        <div className="mt-3 rounded-md bg-white p-3 text-sm ring-1 ring-gray-100">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-gray-500">Latest test on</span> <b>{latest.conversation_subject}</b>
+            <span className="text-xs text-gray-400">{latest.base_config}</span>
+            {!latest.evaluation && <Badge tone={latest.status === "failed" ? "red" : "amber"}>{latest.status}</Badge>}
+          </div>
+          {latest.error && <div className="mt-1 text-xs text-red-700">{latest.error}</div>}
+          {latest.evaluation && (
+            <table className="mt-2 w-full">
+              <thead>
+                <tr>
+                  {["", "Score", "Label", "Cost", "Latency", ""].map((h, i) => (
+                    <th key={i} className={th}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className={`${td} font-medium`}>This prompt</td>
+                  <td className={`${td} tabular`}>{latest.evaluation.overall_score.toFixed(1)}</td>
+                  <td className={td}>
+                    <LabelBadge label={latest.evaluation.compliance_label} />
+                  </td>
+                  <td className={`${td} tabular`}>{fmt.usd(latest.evaluation.cost_usd)}</td>
+                  <td className={`${td} tabular`}>{(latest.evaluation.latency_ms / 1000).toFixed(2)}s</td>
+                  <td className={td}>
+                    <Link className="text-xs text-indigo-600 hover:underline" href={`/evaluations/${latest.evaluation.id}`}>
+                      full result
+                    </Link>{" "}
+                    ·{" "}
+                    <Link className="text-xs text-indigo-600 hover:underline" href={`/executions/${latest.job_id}`}>
+                      trace
+                    </Link>
+                  </td>
+                </tr>
+                <tr>
+                  <td className={`${td} text-gray-500`}>Latest production result</td>
+                  {production ? (
+                    <>
+                      <td className={`${td} tabular`}>{production.overall_score.toFixed(1)}</td>
+                      <td className={td}>
+                        <LabelBadge label={production.compliance_label} />
+                      </td>
+                      <td className={td} colSpan={2}>
+                        <span className="text-xs text-gray-500">{production.config_name}</span>
+                      </td>
+                      <td className={td}>
+                        <Link className="text-xs text-indigo-600 hover:underline" href={`/evaluations/${production.id}`}>
+                          open
+                        </Link>
+                      </td>
+                    </>
+                  ) : (
+                    <td className={`${td} text-xs text-gray-400`} colSpan={5}>
+                      conversation not evaluated in production
+                    </td>
+                  )}
+                </tr>
+              </tbody>
+            </table>
+          )}
+          {tests.data && tests.data.items.length > 1 && (
+            <div className="mt-2 text-xs text-gray-500">
+              Earlier tests:{" "}
+              {tests.data.items.slice(1, 6).map((t) => (
+                <span key={t.job_id} className="mr-2">
+                  {t.conversation_subject}: {t.evaluation ? `${t.evaluation.overall_score.toFixed(0)} ${t.evaluation.compliance_label}` : t.status}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

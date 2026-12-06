@@ -12,6 +12,7 @@ from app.models import CriteriaSet, CriteriaSetVersion, LlmModel, ModelConfig, O
 from app.repos import get_owned, scoped
 from app.services import config_service as cs
 from app.services import datasets as ds
+from app.services import prompt_test
 from app.services.promotion import promote
 
 router = APIRouter(prefix="/api", tags=["configuration"])
@@ -132,6 +133,26 @@ def publish_prompt(prompt_id: str, ctx: TenantContext = Depends(require("config:
     cs.publish_prompt(db, p)
     db.commit()
     return S.prompt(p)
+
+
+class PromptTestIn(BaseModel):
+    conversation_id: str
+    base_config_id: str | None = None
+
+
+@router.post("/prompts/{prompt_id}/test", status_code=202)
+def test_prompt(prompt_id: str, body: PromptTestIn, ctx: TenantContext = Depends(require("config:write")),
+                db: Session = Depends(get_db)):
+    """Run this prompt version (draft or published) on one conversation. Result is a prompt_test evaluation."""
+    job = prompt_test.start(db, ctx.org_id, prompt_id, body.conversation_id, body.base_config_id, ctx.user_id)
+    db.commit()
+    return S.job(job)
+
+
+@router.get("/prompts/{prompt_id}/tests")
+def list_prompt_tests(prompt_id: str, ctx: TenantContext = Depends(require("config:read")),
+                      db: Session = Depends(get_db)):
+    return {"items": prompt_test.list_tests(db, ctx.org_id, prompt_id)}
 
 
 # ---------- model registry ----------

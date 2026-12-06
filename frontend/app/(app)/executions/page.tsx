@@ -43,6 +43,7 @@ export default function ExecutionsPage() {
             <option value="production">Production</option>
             <option value="playground">Playground</option>
             <option value="dataset">Regression (dataset)</option>
+            <option value="prompt_test">Prompt test</option>
             <option value="consistency">Consistency</option>
           </select>
         </div>
