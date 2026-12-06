@@ -22,7 +22,8 @@ class DataStack(Stack):
 
         self.db = rds.DatabaseInstance(
             self, "Postgres",
-            engine=rds.DatabaseInstanceEngine.postgres(version=rds.PostgresEngineVersion.VER_16_9),
+            # Pinned to a version RDS offers in ap-south-1 (older 16.x minors are retired there).
+            engine=rds.DatabaseInstanceEngine.postgres(version=rds.PostgresEngineVersion.of("16.16", "16")),
             instance_type=ec2.InstanceType.of(ec2.InstanceClass.BURSTABLE4_GRAVITON, ec2.InstanceSize.MICRO),
             vpc=vpc, vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_ISOLATED),
             security_groups=[db_sg], publicly_accessible=False, multi_az=False,
