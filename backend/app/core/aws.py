@@ -12,16 +12,31 @@ import boto3
 from app.core.config import get_settings
 
 
+def _s3(endpoint: str | None):
+    """S3 client. With an explicit endpoint (LocalStack, moto) botocore's defaults apply. On real AWS use SigV4
+    and the regional virtual-hosted endpoint: a new bucket outside us-east-1 answers the global endpoint with
+    a redirect, which breaks presigned links for the first hours."""
+    from botocore.config import Config
+
+    s = get_settings()
+    if endpoint:
+        return boto3.client("s3", region_name=s.aws_region, endpoint_url=endpoint)
+    return boto3.client("s3", region_name=s.aws_region, endpoint_url=f"https://s3.{s.aws_region}.amazonaws.com",
+                        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
+
+
 @lru_cache
 def _client(service: str):
     s = get_settings()
+    if service == "s3":
+        return _s3(s.aws_endpoint_url)
     return boto3.client(service, region_name=s.aws_region, endpoint_url=s.aws_endpoint_url)
 
 
 @lru_cache
 def _public_s3():
     s = get_settings()
-    return boto3.client("s3", region_name=s.aws_region, endpoint_url=s.s3_public_endpoint_url or s.aws_endpoint_url)
+    return _s3(s.s3_public_endpoint_url or s.aws_endpoint_url)
 
 
 def bedrock_runtime(read_timeout: int = 60):

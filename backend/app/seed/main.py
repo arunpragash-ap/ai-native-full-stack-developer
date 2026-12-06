@@ -37,7 +37,7 @@ from app.services import ingestion, jobs, regression, review
 
 log = logging.getLogger("app.seed")
 
-PASSWORD = "Passw0rd!"
+PASSWORD = get_settings().seed_password  # "Passw0rd!" locally; a Secrets Manager value on AWS
 # (name, slug, industry, generated conversations, how many of them get a production evaluation)
 ORGS = [("Acme Retail Co", "acme", "retail", 30, 30), ("Bolt Telecom", "bolt", "telecom", 30, 20),
         ("Cirrus Travel", "cirrus", "travel", 30, 20)]

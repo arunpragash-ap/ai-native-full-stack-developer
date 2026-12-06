@@ -1,7 +1,9 @@
 import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
@@ -10,6 +12,13 @@ class Settings(BaseSettings):
 
     app_env: str = "local"
     database_url: str = "postgresql+psycopg://localhost/qa_dev"
+    # On AWS the RDS secret supplies the connection as separate fields; when db_host is set they replace
+    # database_url (the password is quoted correctly and TLS is required).
+    db_host: str | None = None
+    db_port: int = 5432
+    db_name: str = "qa"
+    db_user: str | None = None
+    db_password: str | None = None
 
     # Auth
     jwt_secret: str = "local-dev-only-secret-change-me-0123456789"
@@ -49,6 +58,19 @@ class Settings(BaseSettings):
     worker_concurrency: int = 4
     # Local convenience: run the worker inside the API process (memory queue, no Docker needed)
     worker_inprocess: bool = False
+
+    # Password for every seeded demo login. Local default is public (README); on AWS it comes from
+    # Secrets Manager so the deployed demo is not open to anyone who read the README.
+    seed_password: str = "Passw0rd!"
+
+    @model_validator(mode="after")
+    def _database_url_from_parts(self) -> "Settings":
+        if self.db_host:
+            self.database_url = URL.create(
+                "postgresql+psycopg", username=self.db_user, password=self.db_password, host=self.db_host,
+                port=self.db_port, database=self.db_name, query={"sslmode": "require"},
+            ).render_as_string(hide_password=False)
+        return self
 
     @property
     def origins(self) -> list[str]:
