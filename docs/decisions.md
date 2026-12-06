@@ -41,4 +41,4 @@ What was chosen, what was skipped, and why. The README carries a short summary o
 | Private subnets + VPC endpoints, WAF, autoscaling | Cost and time for a demo deploy. | Documented in architecture.md scaling path. |
 
 ## Honesty notes
-- The guaranteed regression failure in the demo uses a **simulated** lenient model and is labeled as such. The real Bedrock comparison (Claude Haiku vs Nova Micro) is reported separately with whatever result it produced.
+- The guaranteed regression failure in the demo uses a **simulated** lenient model and is labeled as such. The real Bedrock comparison (Nova Pro baseline vs Nova Micro candidate, ap-south-1) is reported separately with whatever result it produced. Claude Haiku stays in the model registry but was not compared: on the test account its AWS Marketplace subscription could not be completed, and Amazon's own Nova models need no Marketplace subscription.

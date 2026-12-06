@@ -39,7 +39,13 @@ DEFAULT_MODELS = [
     {"key": "mock-injection-obedient", "display_name": "Mock model that obeys injected instructions",
      "provider": "mock", "model_id": "injection-obedient", "input_price_per_1k": 0.0001,
      "output_price_per_1k": 0.0004},
-    {"key": "bedrock-claude-haiku", "display_name": "Claude Haiku on Bedrock", "provider": "bedrock",
+    # Bedrock prices: us-east-1 on-demand list prices per 1K tokens. Check the Bedrock pricing page for
+    # ap-south-1 and edit them in Settings > Models (an edit creates a new registry row).
+    {"key": "bedrock-nova-pro", "display_name": "Amazon Nova Pro on Bedrock", "provider": "bedrock",
+     "model_id": "apac.amazon.nova-pro-v1:0", "input_price_per_1k": 0.0008,
+     "output_price_per_1k": 0.0032, "timeout_s": 60},
+    {"key": "bedrock-claude-haiku", "display_name": "Claude Haiku on Bedrock (needs AWS Marketplace subscription)",
+     "provider": "bedrock",
      "model_id": "global.anthropic.claude-haiku-4-5-20251001-v1:0", "input_price_per_1k": 0.001,
      "output_price_per_1k": 0.005, "timeout_s": 60},
     {"key": "bedrock-nova-micro", "display_name": "Amazon Nova Micro on Bedrock", "provider": "bedrock",
@@ -94,6 +100,8 @@ def bootstrap_org(db: Session, name: str, slug: str, industry: str, password: st
                                          prompt.id, crit_v.id),
         "lenient": cs.create_model_config(db, org.id, "Candidate: cheap lenient (simulated)",
                                           models["mock-cheap-lenient"].id, prompt.id, crit_v.id),
+        "nova_pro": cs.create_model_config(db, org.id, "Nova Pro (Bedrock)", models["bedrock-nova-pro"].id,
+                                           prompt.id, crit_v.id),
         "haiku": cs.create_model_config(db, org.id, "Claude Haiku (Bedrock)", models["bedrock-claude-haiku"].id,
                                         prompt.id, crit_v.id),
         "nova": cs.create_model_config(db, org.id, "Nova Micro (Bedrock)", models["bedrock-nova-micro"].id,
