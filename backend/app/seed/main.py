@@ -21,7 +21,7 @@ from datetime import timedelta
 
 from sqlalchemy import select, text
 
-from app.ai.prompts import DEFAULT_TEMPLATES_V1
+from app.ai.prompts import DEFAULT_TEMPLATES_V2
 from app.core import aws
 from app.core.config import get_settings
 from app.core.db import Base, get_engine, session_factory, utcnow
@@ -78,10 +78,9 @@ def _extra_configs(db, org: dict) -> None:
         communication_quality={"weight": 3, "pass_threshold": 70},
         problem_resolution={"weight": 3, "pass_threshold": 60}), 70))
 
-    v2 = dict(DEFAULT_TEMPLATES_V1)
-    v2["system"] += ("\nEvery claim verdict and policy finding must cite at least one evidence chunk id. "
-                     "If no chunk supports a statement, say so instead of guessing.")
-    cs.publish_prompt(db, cs.create_prompt_version(db, oid, "qa-evaluator", v2, "Stricter citation rules"))
+    v2 = dict(DEFAULT_TEMPLATES_V2)
+    cs.publish_prompt(db, cs.create_prompt_version(db, oid, "qa-evaluator", v2,
+                                                   "Calibrated scoring scale, stricter evidence rules"))
     v3 = dict(v2)
     v3["system"] += "\nFlag any promise of compensation that the policy does not explicitly allow."
     cs.create_prompt_version(db, oid, "qa-evaluator", v3, "Draft: compensation promises")

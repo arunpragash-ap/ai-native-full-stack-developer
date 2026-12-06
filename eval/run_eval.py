@@ -35,6 +35,7 @@ os.environ.setdefault("MOCK_LATENCY_SCALE", "1")
 from sqlalchemy import func, select, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
+from app.ai.prompts import DEFAULT_TEMPLATES_V2  # noqa: E402
 from app.ai.providers.mock import reset_mock_state  # noqa: E402
 from app.ai.scoring import COMPLIANT, VIOLATION, is_flagged  # noqa: E402
 from app.core import aws  # noqa: E402
@@ -65,21 +66,27 @@ def reset_db() -> None:
     Base.metadata.create_all(engine)
 
 
-def setup(db, scenarios: list[dict], keys: list[str]) -> tuple:
+def setup(db, scenarios: list[dict], keys: list[str], prompt_version: int = 1) -> tuple:
     org = bootstrap_org(db, "Eval Retail", "evalretail", "retail", with_docs=True, store_raw=False)
     oid = org["org"].id
+    prompt = org["prompt"]
+    if prompt_version == 2:  # published through the normal versioning flow, like an admin would
+        prompt = cs.publish_prompt(db, cs.create_prompt_version(db, oid, "qa-evaluator", dict(DEFAULT_TEMPLATES_V2),
+                                                            "Calibrated scoring scale, stricter evidence rules"))
     configs = {}
     for k in keys:
         if k not in BOOTSTRAP_CONFIGS:
             sys.exit(f"unknown config {k!r}; choose from {sorted(BOOTSTRAP_CONFIGS)}")
-        configs[k] = org["configs"][BOOTSTRAP_CONFIGS[k]]
+        base = org["configs"][BOOTSTRAP_CONFIGS[k]]
+        configs[k] = base if prompt_version == 1 else cs.create_model_config(
+            db, oid, f"{base.name} + prompt v{prompt.version}", base.llm_model_id, prompt.id, org["criteria_version"].id)
     for behavior in ("malformed", "malformed-once"):  # structured-output scenarios always use these mocks
         m = LlmModel(org_id=oid, key=f"mock-{behavior}", display_name=f"Mock {behavior}", provider="mock",
                      model_id=behavior, enabled=True)
         db.add(m)
         db.flush()
         configs[f"override:{behavior}"] = cs.create_model_config(
-            db, oid, f"Mock {behavior}", m.id, org["prompt"].id, org["criteria_version"].id)
+            db, oid, f"Mock {behavior}", m.id, prompt.id, org["criteria_version"].id)
     convs = {}
     for s in scenarios:
         c = {"external_id": s["id"], "channel": s["channel"], "subject": s["description"][:120],
@@ -119,7 +126,8 @@ def run_one(sf, queue, oid, conv_id, cfg_id, purpose: str) -> dict:
                     "validation_warnings": ev.validation_warnings,
                     "findings": [{"policy_ref": f.policy_ref, "title": f.title, "severity": f.severity,
                                   "evidence_status": f.evidence_status} for f in ev.findings],
-                    "claims": [{"text": c.text, "verdict": c.verdict} for c in ev.claims]}
+                    "claims": [{"text": c.text, "verdict": c.verdict} for c in ev.claims],
+                    "criteria": {s.criterion_key: s.score for s in ev.criterion_scores}}
         return out
 
 
@@ -193,6 +201,8 @@ def main():
     p.add_argument("--candidate")
     p.add_argument("--name", help="results file name (default: derived from configs)")
     p.add_argument("--only", help="comma-separated scenario ids (debugging)")
+    p.add_argument("--prompt-version", type=int, choices=(1, 2), default=1,
+                   help="evaluator prompt: 1 = original, 2 = calibrated scoring (app/ai/prompts.py)")
     args = p.parse_args()
     keys = [k.strip() for k in args.configs.split(",") if k.strip()]
     for k in (args.baseline, args.candidate):
@@ -207,14 +217,15 @@ def main():
     aws.reset_clients()
     sf = session_factory()
     with sf() as db:
-        oid, cfg_ids, conv_ids = setup(db, scenarios, keys)
+        oid, cfg_ids, conv_ids = setup(db, scenarios, keys, args.prompt_version)
     queue = aws.MemoryQueue()
 
     s = get_settings()
     report = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
               "environment": {"embedding_provider": s.embedding_provider,
                               "bedrock_region": s.bedrock_region or s.aws_region,
-                              "mock_latency_scale": os.environ.get("MOCK_LATENCY_SCALE")},
+                              "mock_latency_scale": os.environ.get("MOCK_LATENCY_SCALE"),
+                              "prompt_version": args.prompt_version},
               "configs": {}}
     with sf() as db:
         for k in keys:
@@ -269,7 +280,7 @@ def to_markdown(report: dict, scenarios: list[dict]) -> str:
     env = report["environment"]
     lines = [f"# Evaluation run: {' vs '.join(keys)}", "",
              f"Generated {report['generated_at']}. Embeddings: `{env['embedding_provider']}`. "
-             f"Bedrock region: `{env['bedrock_region']}`.", ""]
+             f"Bedrock region: `{env['bedrock_region']}`. Evaluator prompt: v{env.get('prompt_version', 1)}.", ""]
     lines += ["## Summary", "", "| Metric | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
     rows = [("Model", lambda c: f"`{c['model_id']}`"),
             ("Scenarios passed", lambda c: f"{c['summary']['metrics']['scenarios_passed']}/{c['summary']['metrics']['scenarios']}"),
