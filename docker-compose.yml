@@ -1,0 +1,61 @@
+# Local stack: Postgres + pgvector, LocalStack (S3, SQS), FastAPI, worker and Next.js.
+# Usage: cp .env.example .env && docker compose up -d --build && make migrate seed
+
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    localstack:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: qa
+      POSTGRES_PASSWORD: qa
+      POSTGRES_DB: qa
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa -d qa"]
+      interval: 3s
+      retries: 20
+
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: s3,sqs
+      AWS_DEFAULT_REGION: us-east-1
+    ports: ["4566:4566"]
+    volumes: ["./infra/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs get-queue-url --queue-name eval-queue"]
+      interval: 3s
+      retries: 30
+
+  api:
+    <<: *backend
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')\""]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.main"]
+
+  web:
+    build: ./frontend
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
