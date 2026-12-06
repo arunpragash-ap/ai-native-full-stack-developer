@@ -1,0 +1,45 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: str = "local"
+    database_url: str = "postgresql+psycopg://localhost/qa_dev"
+
+    # Auth
+    jwt_secret: str = "change-me-local-only"
+    jwt_ttl_minutes: int = 480
+    cookie_secure: bool = False
+    allowed_origins: str = "http://localhost:3000"
+
+    # AWS (LocalStack/moto locally when aws_endpoint_url is set)
+    aws_region: str = "us-east-1"
+    aws_endpoint_url: str | None = None
+    s3_bucket: str = "qa-platform-local"
+    sqs_queue_url: str | None = None
+    queue_backend: str = "sqs"  # sqs | memory
+
+    # AI
+    llm_provider_default: str = "mock"
+    embedding_provider: str = "mock"  # mock | bedrock
+    embedding_model_id: str = "amazon.titan-embed-text-v2:0"
+    embedding_dim: int = 1024
+    retrieval_min_score: float = 0.15
+
+    # Jobs
+    job_lease_seconds: int = 120
+    job_heartbeat_seconds: int = 30
+    job_max_attempts: int = 3
+    job_retry_delay_s: float = 30.0
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
