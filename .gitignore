@@ -1,0 +1,48 @@
+# Private planning docs (not tracked)
+docs/TASKS.md
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# AWS CDK
+infra/cdk/cdk.out/
+cdk.context.json
+
+# LocalStack / Docker volumes
+.localstack/
+volumes/
+
+# Eval run scratch output (committed results live in eval/results/)
+eval/tmp/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
