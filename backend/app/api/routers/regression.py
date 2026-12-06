@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api import serializers as S
 from app.core.db import get_db
+from app.core.errors import NotFound
 from app.core.tenancy import TenantContext, require
 from app.models import Conversation, Dataset, DatasetItem, DatasetRevision, ModelConfig, RegressionRun
 from app.repos import get_owned, scoped
@@ -85,7 +86,10 @@ def add_from_eval(dataset_id: str, evaluation_id: str, ctx: TenantContext = Depe
 @router.delete("/datasets/{dataset_id}/items/{item_id}", status_code=204)
 def delete_item(dataset_id: str, item_id: str, ctx: TenantContext = Depends(require("dataset:write")),
                 db: Session = Depends(get_db)):
+    d = get_owned(db, Dataset, dataset_id, ctx, what="Dataset")
     item = get_owned(db, DatasetItem, item_id, ctx, what="Item")
+    if item.dataset_id != d.id:
+        raise NotFound("Item not found")
     ds.assert_item_editable(item)
     db.delete(item)
     db.commit()
