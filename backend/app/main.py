@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api.routers import auth, config, conversations, evaluations, knowledge, regression
+from app.api.routers import analytics, auth, config, conversations, evaluations, knowledge, playground, regression
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.errors import install_error_handlers
@@ -31,7 +31,7 @@ app = FastAPI(title="AI Support QA Platform", version="0.1.0", docs_url="/api/do
               lifespan=lifespan)
 install_error_handlers(app)
 
-for r in (auth, conversations, knowledge, config, evaluations, regression):
+for r in (auth, conversations, knowledge, config, evaluations, regression, playground, analytics):
     app.include_router(r.router)
 
 
