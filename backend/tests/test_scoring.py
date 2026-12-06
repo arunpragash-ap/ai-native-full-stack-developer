@@ -63,3 +63,26 @@ def test_same_input_same_output():
 ])
 def test_compliance_label_rules(findings, criteria, contradicted, expected):
     assert compliance_label(criteria, findings, contradicted) == expected
+
+
+def test_unverified_claim_needs_review_not_compliant():
+    """An agent claim no document covers must never pass as compliant."""
+    ok = [c("policy", 90, mandatory=True, compliance=True)]
+    assert compliance_label(ok, [], unverified_claims=0) == COMPLIANT
+    assert compliance_label(ok, [], unverified_claims=1) == NEEDS_REVIEW
+    # A supported violation still wins over needs_review.
+    high = [FindingInput("high", 0.9, "supported")]
+    assert compliance_label(ok, high, unverified_claims=2) == VIOLATION
+
+
+def test_compliance_score_capped_when_a_violation_is_supported():
+    from app.ai.scoring import cap_compliance_scores
+
+    crit = [c("policy", 100, mandatory=True, compliance=True, threshold=60), c("tone", 100)]
+    capped, warnings = cap_compliance_scores(crit, [FindingInput("high", 0.9, "supported")])
+    assert [x.score for x in capped] == [59, 100]  # only the compliance criterion is lowered
+    assert len(warnings) == 1 and "policy" in warnings[0]
+    # Weak or unsupported findings do not cap anything.
+    for f in (FindingInput("low", 0.9, "supported"), FindingInput("high", 0.9, "insufficient"),
+              FindingInput("high", 0.3, "supported")):
+        assert cap_compliance_scores(crit, [f]) == (crit, [])

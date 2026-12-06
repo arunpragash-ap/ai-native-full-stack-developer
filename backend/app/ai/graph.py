@@ -224,20 +224,26 @@ def build_graph(deps: PipelineDeps):
                                          is_compliance=by_key[s["criterion_key"]]["is_compliance"],
                                          score=s["score"], evidence_status=s["evidence_status"])
                   for s in state["scores"]]
-        res = scoring.evaluate(inputs, crit_cfg["pass_threshold"])
         findings_in = [scoring.FindingInput(severity=f["severity"], confidence=f["confidence"],
                                             evidence_status=f["evidence_status"], policy_ref=f["policy_ref"])
                        for f in state["findings"]]
+        inputs, cap_warnings = scoring.cap_compliance_scores(inputs, findings_in)
+        capped = {c.key: c.score for c in inputs}
+        for s in state["scores"]:
+            s["score"] = capped[s["criterion_key"]]
+        res = scoring.evaluate(inputs, crit_cfg["pass_threshold"])
         finding_msgs = {mid for f in state["findings"] for mid in f["message_ids"]}
         contradicted_unmatched = sum(
             1 for v in state["verdicts"]
             if v["verdict"] == "contradicted"
             and not (set(state["claims"][v["claim_index"]]["message_ids"]) & finding_msgs))
-        label = scoring.compliance_label(inputs, findings_in, contradicted_unmatched)
+        unverified = sum(1 for v in state["verdicts"] if v["verdict"] == "insufficient_evidence")
+        label = scoring.compliance_label(inputs, findings_in, contradicted_unmatched, unverified)
         for s in state["scores"]:
             s["passed"] = res.criterion_passed[s["criterion_key"]]
         return {"result": {"overall_score": res.overall_score, "passed": res.passed,
-                           "mandatory_failed": res.mandatory_failed, "compliance_label": label}}
+                           "mandatory_failed": res.mandatory_failed, "compliance_label": label},
+                "warnings": state["warnings"] + cap_warnings}
 
     g = StateGraph(EvalState)
     for name, fn in [("sanitize", sanitize), ("extract_claims", extract_claims), ("retrieve", retrieve),

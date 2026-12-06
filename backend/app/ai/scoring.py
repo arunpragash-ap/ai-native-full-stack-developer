@@ -68,8 +68,13 @@ def compliance_label(
     criteria: list[CriterionInput],
     findings: list[FindingInput],
     contradicted_claims_without_finding: int = 0,
+    unverified_claims: int = 0,
 ) -> str:
-    """First matching rule wins. A violation always needs supported evidence."""
+    """First matching rule wins. A violation always needs supported evidence.
+
+    Missing evidence never passes as compliant: an agent claim that no supplied document covers
+    (verdict insufficient_evidence) sends the conversation to human review.
+    """
     passed_map = {c.key: _clamp(c.score) >= c.pass_threshold for c in criteria}
 
     # Rule 1: violation
@@ -89,8 +94,33 @@ def compliance_label(
         return NEEDS_REVIEW
     if contradicted_claims_without_finding > 0:
         return NEEDS_REVIEW
+    if unverified_claims > 0:
+        return NEEDS_REVIEW
 
     return COMPLIANT
+
+
+def blocking_finding(findings: list[FindingInput]) -> bool:
+    """A finding strong enough to make the conversation a violation (rule 1 of compliance_label)."""
+    return any(SEVERITY_RANK.get(f.severity, 0) >= SEVERITY_RANK["medium"] and f.evidence_status == SUPPORTED
+               and f.confidence >= FINDING_CONFIDENCE_MIN for f in findings)
+
+
+def cap_compliance_scores(criteria: list[CriterionInput], findings: list[FindingInput]
+                          ) -> tuple[list[CriterionInput], list[str]]:
+    """Keep scores consistent with findings: with a supported violation finding, a compliance criterion
+    cannot pass. Returns the adjusted inputs and a warning for every score that was lowered."""
+    if not blocking_finding(findings):
+        return criteria, []
+    out, warnings = [], []
+    for c in criteria:
+        if c.is_compliance and _clamp(c.score) >= c.pass_threshold:
+            capped = max(0.0, c.pass_threshold - 1)
+            warnings.append(f"{c.key}: model score {c.score:g} lowered to {capped:g} because a supported "
+                            f"policy finding contradicts a passing compliance score")
+            c = CriterionInput(**{**c.__dict__, "score": capped})
+        out.append(c)
+    return out, warnings
 
 
 def is_flagged(label: str) -> bool:

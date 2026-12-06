@@ -32,7 +32,8 @@ def human_result(ev: Evaluation, overrides: dict[uuid.UUID, float], rejected_fin
     kept_msgs = {m for f in ev.findings if f.id not in rejected_findings for m in f.message_ids}
     contradicted = sum(1 for c in ev.claims if c.verdict == "contradicted" and c.id not in rejected_claims
                        and not (set(c.message_ids) & kept_msgs))
-    label = scoring.compliance_label(inputs, findings, contradicted)
+    unverified = sum(1 for c in ev.claims if c.verdict == "insufficient_evidence" and c.id not in rejected_claims)
+    label = scoring.compliance_label(inputs, findings, contradicted, unverified)
     return {"overall_score": res.overall_score, "passed": res.passed, "compliance_label": label}
 
 
