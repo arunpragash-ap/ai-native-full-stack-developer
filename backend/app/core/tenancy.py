@@ -63,12 +63,28 @@ def _authenticate(request: Request, db: Session) -> Principal:
         raise Unauthorized("User inactive or changed")
 
     if via_cookie and request.method not in SAFE_METHODS:
-        origin = request.headers.get("origin")
-        if origin and origin not in get_settings().origins:
-            raise Forbidden("Origin not allowed", code="csrf_failed")
+        check_same_origin(request)
         if not csrf_valid(claims.get("sid", ""), request.headers.get(CSRF_HEADER)):
             raise Forbidden("Missing or invalid CSRF token", code="csrf_failed")
     return Principal(user=user, claims=claims, via_cookie=via_cookie)
+
+
+def check_same_origin(request: Request) -> None:
+    """Reject browser requests from other sites.
+
+    Used for cookie-authenticated writes and for login/logout, which set or clear the session
+    cookie and so must not be triggerable cross-site (login CSRF, forced logout). Non-browser
+    clients send neither header and are allowed; they get no cookie-based ambient authority.
+    """
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in get_settings().origins:
+        raise Forbidden("Origin not allowed", code="csrf_failed")
+    if origin is None and request.headers.get("sec-fetch-site") == "cross-site":
+        raise Forbidden("Cross-site request not allowed", code="csrf_failed")
+
+
+def require_same_origin(request: Request) -> None:
+    check_same_origin(request)
 
 
 def get_principal(request: Request, db: Session = Depends(get_db)) -> Principal:

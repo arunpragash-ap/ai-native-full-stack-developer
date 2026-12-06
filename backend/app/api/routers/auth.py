@@ -8,10 +8,13 @@ from app.core.db import get_db
 from app.core.errors import Unauthorized
 from app.core.permissions import PERMISSIONS, has_permission
 from app.core.security import create_token, csrf_for_session, verify_password
-from app.core.tenancy import ACCESS_COOKIE, Principal, get_principal
+from app.core.tenancy import ACCESS_COOKIE, Principal, get_principal, require_same_origin
 from app.models import Organization, User
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# login/logout set or clear the session cookie: same Origin rule as cookie-authenticated writes.
+same_origin = [Depends(require_same_origin)]
 
 
 class LoginIn(BaseModel):
@@ -30,7 +33,7 @@ def _user_out(user: User, org: Organization | None) -> dict:
     }
 
 
-@router.post("/login")
+@router.post("/login", dependencies=same_origin)
 def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
     user = db.execute(select(User).where(User.email == body.email.lower())).scalar_one_or_none()
     if not user or not user.is_active or not verify_password(body.password, user.password_hash):
@@ -48,7 +51,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
     return {"user": _user_out(user, org), "csrf_token": csrf, "access_token": token}
 
 
-@router.post("/logout")
+@router.post("/logout", dependencies=same_origin)
 def logout(response: Response):
     response.delete_cookie(ACCESS_COOKIE, path="/")
     response.delete_cookie("csrf_token", path="/")

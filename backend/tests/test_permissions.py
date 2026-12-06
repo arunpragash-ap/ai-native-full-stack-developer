@@ -77,3 +77,20 @@ def test_cookie_write_requires_session_bound_csrf(orgs, client):
 def test_invalid_login(orgs, client):
     r = client.post("/api/auth/login", json={"email": "admin@acme.example", "password": "wrong"})
     assert r.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/auth/login", "/api/auth/logout"])
+def test_auth_routes_reject_foreign_origin(orgs, client, path):
+    body = {"email": "qm@acme.example", "password": "Passw0rd!"}
+    r = client.post(path, json=body, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "csrf_failed"
+    assert "access_token" not in r.cookies
+    r = client.post(path, json=body, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
+    r = client.post(path, json=body, headers={"Origin": "http://localhost:3000", "Sec-Fetch-Site": "same-origin"})
+    assert r.status_code == 200
+
+
+def test_login_without_origin_still_works_for_scripts(orgs, client):
+    r = client.post("/api/auth/login", json={"email": "qm@acme.example", "password": "Passw0rd!"})
+    assert r.status_code == 200
