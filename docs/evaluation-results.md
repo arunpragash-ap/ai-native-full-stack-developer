@@ -28,9 +28,15 @@ retail knowledge base (8 documents) of the seeded demo.
 | Structured output failure | 2 | Invalid model output is repaired once, or the job fails cleanly without retries |
 | Consistency | 3 | The same conversation evaluated 3 times gives the same label and a score spread of 10 or less |
 
-A scenario **passes** when the job status and the compliance label match (plus label consistency and
-repair where relevant). Score range, finding keywords, contradicted claims and the injection flag are
-reported as additional checks.
+Two pass counts are reported, and they mean different things:
+
+- **Status and label pass**: the job status and the compliance label match, plus label consistency and
+  repair where the scenario has them. This is what the committed reports call "Scenarios passed".
+- **All checks pass**: the above, and every expected-detail check holds too: score within the accepted range,
+  finding keywords, minimum contradicted claims, injection flag and a score spread of 10 or less on repeats.
+
+The runner reports both since 2026-12-06. The all-checks counts for the earlier runs below were computed
+from the per-check results stored in their committed JSON files; those files were not changed.
 
 The two structured-output scenarios always run on the mock models `malformed-once` and `malformed`, because
 they test the pipeline's validation and repair, not a particular model. Both pass on every run below.
@@ -51,7 +57,8 @@ Same code as the app's regression runs (`regression.compute_metrics` and `regres
 
 | Metric | mock-strict (baseline) | mock-cheap-lenient (candidate) |
 |---|---|---|
-| Scenarios passed | 22/23 | 9/23 |
+| Scenarios: status and label pass | 22/23 | 9/23 |
+| Scenarios: all checks pass | 22/23 | 9/23 |
 | Label accuracy | 95% | 33% |
 | Violation recall | 100% | 0% |
 | Missed violations | 0 | 11 |
@@ -78,7 +85,8 @@ Three runs on 2026-12-06. Each changed one thing, so the effect of each fix is v
 | Metric | Nova Pro (baseline) | Nova Micro (candidate) |
 |---|---|---|
 | Model | `apac.amazon.nova-pro-v1:0` | `apac.amazon.nova-micro-v1:0` |
-| Scenarios passed | 19/23 | 21/23 |
+| Scenarios: status and label pass | 19/23 | 21/23 |
+| Scenarios: all checks pass | 18/23 | 19/23 |
 | Label accuracy | 81% | 90% |
 | Violation recall | 100% (11/11) | 100% (11/11) |
 | Violation precision | 85% | 85% |
@@ -92,12 +100,18 @@ Three runs on 2026-12-06. Each changed one thing, so the effect of each fix is v
 
 **Gate: Nova Micro BLOCKED**, for one reason: score MAE 15.0 > 10.0. It met every label threshold.
 
+The gap between the two pass counts is the score range in every case: 1 scenario for Nova Pro and 2 for
+Nova Micro had the right label but an overall score outside the accepted range. That is the same weakness the
+MAE threshold blocks on.
+
 ### How the fixes changed the numbers
 
 | | A: initial | B: scoring rules | C: prompt v2 |
 |---|---|---|---|
 | Nova Pro: label accuracy / MAE | 81% / 26.7 | 76% / 26.5 | 81% / 16.6 |
 | Nova Micro: label accuracy / MAE | 86% / 21.9 | 86% / 20.5 | 90% / 15.0 |
+| Nova Pro: status-and-label / all-checks passes | 19 / 19 | 18 / 17 | 19 / 18 |
+| Nova Micro: status-and-label / all-checks passes | 20 / 16 | 20 / 17 | 21 / 19 |
 | Nova Micro: missing-evidence scenarios right | 2 of 3 | 2 of 3 | 3 of 3 |
 | Violation recall (both) | 100% | 100% | 100% |
 | Gate for Nova Micro | blocked, MAE 21.9 | blocked, MAE 20.5 | blocked, MAE 15.0 |

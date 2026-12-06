@@ -131,8 +131,13 @@ def run_one(sf, queue, oid, conv_id, cfg_id, purpose: str) -> dict:
         return out
 
 
+CORE_CHECKS = ("status", "label", "consistent_label", "failed_cleanly", "repaired")
+
+
 def check(s: dict, runs: list[dict]) -> dict:
-    """Per-scenario checks. Label and status are required; the rest are reported."""
+    """Per-scenario checks. `passed` = the core checks (job status, label, and consistency or repair where the
+    scenario has them). `all_checks_passed` also needs the expected-detail checks: score range, finding keywords,
+    contradicted claims, injection flag and score spread."""
     exp, r = s["expected"], runs[0]
     c = {"status": r["status"] == exp["job_status"]}
     if exp["job_status"] == "succeeded" and r["status"] == "succeeded":
@@ -155,8 +160,8 @@ def check(s: dict, runs: list[dict]) -> dict:
             c["score_spread_le_10"] = bool(scores) and max(scores) - min(scores) <= 10
     elif exp["job_status"] == "failed":
         c["failed_cleanly"] = r["status"] == "failed" and r["error_kind"] == "validation" and r["attempts"] == 1
-    required = [k for k in ("status", "label", "consistent_label", "failed_cleanly", "repaired") if k in c]
-    return {"checks": c, "passed": all(c[k] for k in required)}
+    required = [k for k in CORE_CHECKS if k in c]
+    return {"checks": c, "passed": all(c[k] for k in required), "all_checks_passed": all(c.values())}
 
 
 def summarize(scenarios: list[dict], results: dict, conv_ids: dict) -> dict:
@@ -177,6 +182,7 @@ def summarize(scenarios: list[dict], results: dict, conv_ids: dict) -> dict:
     walls = sorted(r["wall_ms"] for r in all_runs if r["status"] == "succeeded")
     m["metrics"] |= {
         "scenarios": len(scenarios), "scenarios_passed": sum(v["passed"] for v in results.values()),
+        "scenarios_all_checks_passed": sum(v["all_checks_passed"] for v in results.values()),
         "jobs": len(all_runs), "llm_calls": sum(r["llm_calls"] for r in all_runs),
         "llm_errors": sum(r["llm_errors"] for r in all_runs),
         "all_jobs_cost_usd": round(sum(r["cost_usd"] for r in all_runs), 6),
@@ -247,7 +253,8 @@ def main():
             res = {"runs": runs} | check(sc, runs)
             report["configs"][k]["scenarios"][sc["id"]] = res
             r0 = runs[0]
-            print(f"  {'PASS' if res['passed'] else 'FAIL'} {sc['id']:<32} {r0['status']:<9} "
+            mark = "PASS" if res["all_checks_passed"] else "CORE" if res["passed"] else "FAIL"
+            print(f"  {mark} {sc['id']:<32} {r0['status']:<9} "
                   f"{r0.get('label', '-'):<13} {r0.get('score', '-')!s:<6} {r0['wall_ms']}ms", flush=True)
         report["configs"][k]["summary"] = summarize(scenarios, report["configs"][k]["scenarios"], conv_ids)
 
@@ -283,7 +290,8 @@ def to_markdown(report: dict, scenarios: list[dict]) -> str:
              f"Bedrock region: `{env['bedrock_region']}`. Evaluator prompt: v{env.get('prompt_version', 1)}.", ""]
     lines += ["## Summary", "", "| Metric | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
     rows = [("Model", lambda c: f"`{c['model_id']}`"),
-            ("Scenarios passed", lambda c: f"{c['summary']['metrics']['scenarios_passed']}/{c['summary']['metrics']['scenarios']}"),
+            ("Scenarios: status and label pass", lambda c: f"{c['summary']['metrics']['scenarios_passed']}/{c['summary']['metrics']['scenarios']}"),
+            ("Scenarios: all checks pass", lambda c: f"{c['summary']['metrics']['scenarios_all_checks_passed']}/{c['summary']['metrics']['scenarios']}"),
             ("Label accuracy", lambda c: _pct(c["summary"]["metrics"]["label_accuracy"])),
             ("Violation recall", lambda c: _pct(c["summary"]["metrics"]["violation_recall"])),
             ("Violation precision", lambda c: _pct(c["summary"]["metrics"]["violation_precision"])),
@@ -316,11 +324,13 @@ def to_markdown(report: dict, scenarios: list[dict]) -> str:
                 got += " ×" + str(len(res["runs"])) + " [" + ", ".join(
                     f"{x.get('score', 0):.0f}" for x in res["runs"]) + "]"
             failed = [n for n, ok in res["checks"].items() if not ok]
-            cells.append(("✅ " if res["passed"] else "❌ ") + got + (f" — {', '.join(failed)}" if failed else ""))
+            mark = "✅ " if res["all_checks_passed"] else "⚠️ " if res["passed"] else "❌ "
+            cells.append(mark + got + (f" — {', '.join(failed)}" if failed else ""))
         lines.append(f"| `{sc['id']}` | {exp} | " + " | ".join(cells) + " |")
-    lines += ["", "✅ = required checks pass (job status, label; consistency and repair where relevant). "
-              "Names after a dash are checks that did not hold, including informational ones "
-              "(score range, finding keywords, contradicted claims, injection flag).", ""]
+    lines += ["", "✅ = every check holds. ⚠️ = the core checks hold (job status, label; consistency and repair "
+              "where relevant) but an expected-detail check does not (score range, finding keywords, contradicted "
+              "claims, injection flag, score spread). ❌ = a core check fails. Names after a dash are the checks "
+              "that did not hold.", ""]
     return "\n".join(lines)
 
 
