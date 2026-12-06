@@ -178,7 +178,8 @@ def run(store_raw: bool = True) -> dict:
                                                      "seed", None, [])
                     s = SCENARIOS[scn]
                     c.meta = {**c.meta, "expected_label": s["expected_label"],
-                              "expected_findings": s["expected_findings"], "expected_score": s["expected_score"]}
+                              "expected_findings": s["expected_findings"], "expected_score": s["expected_score"],
+                              "expected_criteria_min": s.get("expected_criteria_min", {})}
                     convs.append(c)
             generated = [ingestion.store_conversation(db, oid, g, "seed", None, [])
                          for g in generate(industry, slug, n_generated, agents)]

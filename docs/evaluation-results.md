@@ -206,6 +206,13 @@ revision and hash it ran on.
   response accuracy must still be 60 or more. The runs above keep their r1 label.
 - Every expected score will come from people who score against the rubric without seeing any model output.
 
+**Seeded demo data follows the same rule.** The four seeded dismissive conversations (three generated
+templates and the hand-written Acme scenario) expect `violation`, with response accuracy still required to
+reach 60. The strict mock model does not detect tone, so it labels them `compliant`: 4 of the 80 seeded
+production evaluations disagree with the expected label, each with an accuracy score of 95. In the seeded
+regression run this lowers the strict baseline's violation recall to 0.80. The mock was not changed to
+hide that; the simulated gate still blocks the lenient candidate.
+
 **Producing the r2 scores:**
 1. `benchmark.py export` writes a packet with the rubric, the knowledge base and the 21 judged
    conversations under shuffled codes. It contains no scenario names, categories, expected values or model

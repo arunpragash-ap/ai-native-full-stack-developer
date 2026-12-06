@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.core.errors import Invalid
 from app.models import Dataset, OrgSettings, RegressionRun
-from app.seed.scenarios import SCENARIOS
+from app.seed.scenarios import MOCK_STRICT_KNOWN_MISSES, SCENARIOS
 from app.services import config_service as cs
 from app.services import datasets as ds
 from app.services import jobs, regression
@@ -16,13 +16,17 @@ from tests.conftest import add_scenario
 
 @pytest.fixture
 def gate(db, orgs):
-    """Org A with a frozen 10-item gate dataset (5 violations, 4 compliant, 1 needs_review)."""
+    """Org A with a frozen gate dataset of the seed scenarios (5 violations, 3 compliant, 1 needs_review).
+    These tests check the gate's mechanics with the strict mock as a passing candidate, so the scenarios that
+    mock is known to miss are left out; the seeded demo datasets keep them."""
     org = orgs["a"]
     oid = org["org"].id
     dataset = Dataset(org_id=oid, name="Gate set")
     db.add(dataset)
     db.flush()
     for name, s in SCENARIOS.items():
+        if name in MOCK_STRICT_KNOWN_MISSES:
+            continue
         conv = add_scenario(db, oid, name)
         ds.add_item(db, oid, dataset, {"conversation_id": conv.id, "expected_label": s["expected_label"],
                                        "expected_score": s["expected_score"],

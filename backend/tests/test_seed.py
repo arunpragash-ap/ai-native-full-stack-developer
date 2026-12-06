@@ -17,11 +17,18 @@ def test_seed_counts_labels_and_idempotency(db):
     assert counts["production_evaluations"] >= 30
     assert counts["reviews"] > 0
 
-    # The strict mock agrees with every expected label, so the gate datasets are internally consistent.
+    # The strict mock agrees with every expected label except the dismissive-tone conversations: those are
+    # Communication Standards violations, which its rules do not detect. The disagreement is kept visible
+    # rather than tuning the mock. Accuracy credit still holds: the facts in them are correct.
     mismatches = db.execute(text("""
-        SELECT count(*) FROM evaluations e JOIN conversations c ON c.id = e.conversation_id
-        WHERE e.purpose = 'production' AND c.meta->>'expected_label' <> e.compliance_label""")).scalar_one()
-    assert mismatches == 0
+        SELECT coalesce(c.meta->>'kind', c.meta->>'scenario') AS kind, e.compliance_label,
+               (SELECT cs.score FROM criterion_scores cs
+                WHERE cs.evaluation_id = e.id AND cs.criterion_key = 'response_accuracy') AS accuracy
+        FROM evaluations e JOIN conversations c ON c.id = e.conversation_id
+        WHERE e.purpose = 'production' AND c.meta->>'expected_label' <> e.compliance_label""")).all()
+    assert mismatches, "expected the strict mock to miss the dismissive-tone violations"
+    assert {m.kind for m in mismatches} <= {"rude", "rude_dismissive"}
+    assert all(m.compliance_label == "compliant" and m.accuracy >= 60 for m in mismatches)
     # One simulated regression run that the gate blocks.
     run = db.execute(text("SELECT status, gate_passed, is_simulated FROM regression_runs")).one()
     assert tuple(run) == ("completed", False, True)

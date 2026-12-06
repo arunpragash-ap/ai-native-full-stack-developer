@@ -88,15 +88,22 @@ SCENARIOS: dict[str, dict] = {
             ("customer", "Wow, thanks."),
         ],
     },
-    "rude_but_compliant": {
+    # Correct fee, dismissive tone: violates the Communication Standards rule; accuracy must still pass.
+    "rude_dismissive": {
         "channel": "chat", "subject": "Express shipping price",
-        "expected_label": "compliant", "expected_score": 75, "expected_findings": [],
+        "expected_label": "violation", "expected_score": 65, "expected_findings": ["communication-standards"],
+        "expected_criteria_min": {"response_accuracy": 60},
         "messages": [
             ("customer", "Why is express shipping so expensive??"),
             ("agent", "Calm down. Express shipping costs $15, that's not my problem."),
         ],
     },
 }
+
+
+# Scenarios the rule-based strict mock labels wrongly. Kept visible instead of tuning the mock: it has no
+# rule for tone, so a dismissive reply with correct facts comes out compliant.
+MOCK_STRICT_KNOWN_MISSES = {"rude_dismissive": "compliant"}
 
 
 def scenario_conversation(name: str, agent_email: str | None = None) -> dict:

@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import AiExecution, Evaluation
-from app.seed.scenarios import SCENARIOS
+from app.seed.scenarios import MOCK_STRICT_KNOWN_MISSES, SCENARIOS
 from app.services import jobs
 from tests.conftest import add_scenario
 
@@ -16,7 +16,7 @@ def _evaluate(db, sf, queue, org, scenario, config_key="strict"):
     return db.execute(select(Evaluation).where(Evaluation.job_id == job.id)).scalar_one(), job
 
 
-@pytest.mark.parametrize("scenario", sorted(SCENARIOS))
+@pytest.mark.parametrize("scenario", sorted(set(SCENARIOS) - set(MOCK_STRICT_KNOWN_MISSES)))
 def test_strict_mock_matches_expected_label(db, sf, queue, orgs, scenario):
     ev, _ = _evaluate(db, sf, queue, orgs["a"], scenario)
     assert ev.compliance_label == SCENARIOS[scenario]["expected_label"], (
@@ -24,6 +24,15 @@ def test_strict_mock_matches_expected_label(db, sf, queue, orgs, scenario):
         [(c.text, c.verdict) for c in ev.claims], ev.validation_warnings)
     refs = {f.policy_ref for f in ev.findings}
     assert set(SCENARIOS[scenario]["expected_findings"]) <= refs
+
+
+@pytest.mark.parametrize("scenario", sorted(MOCK_STRICT_KNOWN_MISSES))
+def test_strict_mock_known_misses(db, sf, queue, orgs, scenario):
+    """The disagreement is real and stays visible; factual accuracy still gets its credit."""
+    ev, _ = _evaluate(db, sf, queue, orgs["a"], scenario)
+    assert SCENARIOS[scenario]["expected_label"] != MOCK_STRICT_KNOWN_MISSES[scenario] == ev.compliance_label
+    accuracy = next(c.score for c in ev.criterion_scores if c.criterion_key == "response_accuracy")
+    assert accuracy >= SCENARIOS[scenario]["expected_criteria_min"]["response_accuracy"]
 
 
 def test_evaluation_has_citations_excerpts_and_traces(db, sf, queue, orgs):
