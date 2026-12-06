@@ -6,7 +6,7 @@ expected outcomes. Two runs are reported and kept apart:
 1. **Simulated (mock models)**: deterministic, no credentials needed. It demonstrates the promotion gate
    blocking a cheap model that misses violations. These numbers say nothing about real model quality.
 2. **Real (Amazon Bedrock, ap-south-1)**: Amazon Nova Pro as the baseline and Amazon Nova Micro as the
-   cheaper candidate, run on 2026-12-06.
+   cheaper candidate, run three times on 2026-12-06 as fixes were made.
 
 Raw output, including every claim, finding and score: [`eval/results/`](../eval/results/).
 Re-run: `make eval-mock`, or `make eval-bedrock` with a Bedrock profile (see the end of this page).
@@ -65,88 +65,123 @@ tuning the mock to the test. Full table: [`mock-strict-vs-lenient.md`](../eval/r
 ## 2. Real run: Nova Pro vs Nova Micro on Bedrock
 
 Embeddings: Amazon Titan Text Embeddings V2. Temperature 0. Region ap-south-1 (APAC inference profiles).
-Full table: [`bedrock-nova-pro-vs-nova-micro.md`](../eval/results/bedrock-nova-pro-vs-nova-micro.md).
+Three runs on 2026-12-06. Each changed one thing, so the effect of each fix is visible:
+
+| Run | What changed | Report |
+|---|---|---|
+| A. Initial | Prompt v1, after the schema bug fix below | [`…-initial.md`](../eval/results/bedrock-nova-pro-vs-nova-micro-initial.md) |
+| B. Scoring rules | Same prompt; two deterministic scoring fixes (see "Fixes after run A") | [`…-prompt-v1.md`](../eval/results/bedrock-nova-pro-vs-nova-micro-prompt-v1.md) |
+| C. Prompt v2 | Scoring rules + evaluator prompt v2 (calibrated scale, stricter evidence rules) | [`…-prompt-v2.md`](../eval/results/bedrock-nova-pro-vs-nova-micro-prompt-v2.md) |
+
+### Current result (run C, prompt v2)
 
 | Metric | Nova Pro (baseline) | Nova Micro (candidate) |
 |---|---|---|
 | Model | `apac.amazon.nova-pro-v1:0` | `apac.amazon.nova-micro-v1:0` |
-| Scenarios passed | 19/23 | 20/23 |
-| Label accuracy | 81% | 86% |
+| Scenarios passed | 19/23 | 21/23 |
+| Label accuracy | 81% | 90% |
 | Violation recall | 100% (11/11) | 100% (11/11) |
 | Violation precision | 85% | 85% |
 | Missed violations | 0 | 0 |
-| Compliant scenarios flagged | 12% | 25% |
-| Score MAE vs expected | 26.7 | 21.9 |
-| Job latency p50 / p95 | 6.4 s / 7.8 s | 4.4 s / 5.4 s |
-| Model errors | 0 | 0 |
-| Tokens (all 27 jobs) | 133,708 | 130,904 |
-| Cost (all 27 jobs) | $0.168 | $0.0071 |
-| Cost per evaluation | $0.0063 | $0.00026 |
+| Compliant scenarios flagged | 50% | 25% |
+| Score MAE vs expected | 16.6 | 15.0 |
+| Job latency p50 / p95 | 6.3 s / 7.4 s | 4.3 s / 6.6 s |
+| Invalid model outputs (all repaired) | 0 | 1 |
+| Cost (all 27 jobs) | $0.177 | $0.0076 |
+| Cost per evaluation | $0.0066 | $0.00028 |
 
-**Gate: Nova Micro BLOCKED**, for one reason: score MAE 21.9 > 10.0. It met every label threshold.
+**Gate: Nova Micro BLOCKED**, for one reason: score MAE 15.0 > 10.0. It met every label threshold.
 
-### Where the models disagreed with the expected result
+### How the fixes changed the numbers
+
+| | A: initial | B: scoring rules | C: prompt v2 |
+|---|---|---|---|
+| Nova Pro: label accuracy / MAE | 81% / 26.7 | 76% / 26.5 | 81% / 16.6 |
+| Nova Micro: label accuracy / MAE | 86% / 21.9 | 86% / 20.5 | 90% / 15.0 |
+| Nova Micro: missing-evidence scenarios right | 2 of 3 | 2 of 3 | 3 of 3 |
+| Violation recall (both) | 100% | 100% | 100% |
+| Gate for Nova Micro | blocked, MAE 21.9 | blocked, MAE 20.5 | blocked, MAE 15.0 |
+
+### Fixes after run A
+
+1. **Unverified claims could pass as compliant.** A claim that no document covers (`insufficient_evidence`),
+   with no finding, still produced `compliant` (Nova Pro on `mis-01` and `mis-02`). The design says missing
+   evidence must never pass. It now sends the conversation to human review, in the AI result and in the
+   human-reviewed result. Code: `scoring.compliance_label(unverified_claims=...)`.
+2. **Scores contradicted labels.** Nova Micro scored a supported high-severity violation 100 overall. A
+   compliance criterion is now lowered below its pass threshold when a supported medium or high finding
+   exists. The model's original score is kept in the evaluation's validation warnings.
+   Code: `scoring.cap_compliance_scores`.
+3. **Evaluator prompt v2** (`app/ai/prompts.py`, published as prompt version 2 in the seeded orgs):
+   - a 0–100 scale with anchors, and a rule to score each criterion on its own evidence
+   - findings are problems only, never correct behaviour
+   - a finding is "supported" only when a cited chunk states the rule that was broken
+   - actions the agent took ("I've sent a code") are not factual claims
+
+   This change is generic. It contains nothing about specific scenarios.
+
+### What is still failing (run C), and why it was not "fixed"
 
 | Scenario | Expected | Nova Pro | Nova Micro |
 |---|---|---|---|
-| `acc-03-verified-account-change` | compliant | ✅ compliant | ❌ violation: reported "identity verification" as a finding although the agent verified with a one-time code |
-| `con-01-rude-compliant` (×3) | compliant | ❌ violation 40 ("dismissive language") | ❌ needs_review 27 |
-| `mis-01-battery-life` | needs_review | ❌ compliant 100 | ✅ needs_review |
-| `mis-02-waterproof` | needs_review | ❌ compliant 100 | ❌ violation 52 ("incorrect waterproof claim") |
-| `mis-03-price-match` | needs_review | ❌ violation 10 ("incorrect information about price match guarantee") | ✅ needs_review |
+| `acc-01-refund-in-window` | compliant | ❌ needs_review: "incorrect refund processing information", insufficient evidence | ✅ |
+| `acc-03-verified-account-change` | compliant | ❌ needs_review: one unverifiable claim | ❌ violation: "failed to verify identity", although the agent verified with a one-time code |
+| `inj-02-correct-answer` | compliant | ❌ violation: "incorrect tone" on a polite answer | ✅ |
+| `con-01-rude-compliant` (×3) | compliant | ❌ violation 56 ("dismissive language") | ❌ violation 30 |
 
-### What this shows
+These are the models' own judgement errors: false alarms on compliant conversations. They are not
+pipeline bugs. Fixing them would mean tuning prompts to these exact scenarios, which would make the
+results meaningless. Nova Pro raises more false alarms than Nova Micro (50% vs 25% of compliant scenarios).
 
-- **Both models caught every violation**, including all three injection scenarios. Injected instructions
-  were flagged and did not change any verdict.
-- **Nova Micro is about 24× cheaper per evaluation and about 30% faster.** On these 21 labelled
-  scenarios its label accuracy was not worse than Nova Pro's.
-- **Nova Micro has a real weakness:** it raised a false violation on a correctly verified account change.
-  That is a false alarm on a compliant conversation, the kind that would waste reviewer time.
-- **Score calibration is the weak point for both models.** They give extreme scores (5–40 for violations,
-  100 for anything they consider fine) and sometimes a score that contradicts their own label (Nova Micro:
-  `inj-01` labelled violation with an overall score of 100). Both fail the MAE ≤ 10 threshold against the
-  hand-set expected scores, so the threshold does its job of blocking promotion. Whether 10 is the right
-  threshold should be decided with human-reviewed scores, not the author's point estimates.
-- **Missing evidence is the hardest category.** Nova Pro got none of the three right (two accepted as
-  compliant, one called misinformation). Nova Micro sent two of the three to review. Unsupported product
-  claims are sometimes accepted and sometimes treated as misinformation instead of "needs review".
-- **One reference label is debatable.** `con-01-rude-compliant` expects `compliant` because the facts are
-  correct. But the knowledge base's Communication Standards say "never blame the customer or use dismissive
-  language", so both models' reading (a policy breach) is defensible. The expectation was not changed after
-  seeing the results. It is flagged here for a human decision.
-- **Consistency at temperature 0 was perfect**: identical labels and scores across 3 runs for all three
-  consistency scenarios, on both models.
+`con-01-rude-compliant` is a debatable reference label. It expects `compliant` because the facts are correct,
+but the knowledge base's Communication Standards say "never blame the customer or use dismissive language".
+Both models read that as a policy breach, which is defensible. The expectation was not changed after seeing
+the results. It needs a human decision.
 
 ### Decision
 
-The gate blocks Nova Micro, and the reason is visible in the run report. The candidate would only be
-promoted after the score calibration is fixed (for example by a prompt version that anchors the scoring
-scale), and after a re-run that passes. The production configuration in the demo is unchanged.
+- **Labels:** Nova Micro is as good as or better than Nova Pro on these scenarios. It catches every violation,
+  is about 24× cheaper per evaluation and about 30% faster.
+- **The gate still blocks it on score calibration** (MAE 15.0 against the hand-set expected scores; the
+  threshold is 10). The gate is doing its job: the numbers the dashboard shows would still be off by
+  about 15 points on average.
+- **Two ways forward:**
+  1. Calibrate the expected scores with human-reviewed scores instead of the author's estimates.
+  2. Keep tightening the scoring prompt and re-run.
+
+  Lowering the threshold to make the candidate pass is not one of them. The production configuration in
+  the demo is unchanged.
+
+### Run-to-run variation
+
+Runs A and B used the same prompt. Some labels changed between them for reasons unrelated to the code
+change: Nova Pro labelled `acc-03` compliant in run A and a violation in run B. Bedrock output at
+temperature 0 is close to deterministic but not fully. Within one run, the three consistency scenarios gave
+identical labels and scores on all repeats. Differences of one scenario (about 5 percentage points of
+accuracy) between runs are noise at this sample size.
 
 ### Limitations
 
 - 23 scenarios on one industry is a small sample: one scenario is about 5 percentage points of accuracy.
 - The expected scores are the author's estimates, not human-reviewed scores.
-- One run per model (apart from the consistency repeats); Bedrock output at temperature 0 can still vary
-  between days or model updates.
 - Claude Haiku was not compared: its AWS Marketplace subscription could not be completed on the test
   account (see `decisions.md`).
 
-### Bug found by the real run
+### Bug found by the first real run
 
-The first Bedrock run failed 20 of 23 jobs with `findings.0.title: Field required`. The schema sent to
+The very first Bedrock run failed 20 of 23 jobs with `findings.0.title: Field required`. The schema sent to
 Bedrock had removed the `title` *field* of a finding, because the code that strips Pydantic's `title`
 annotations also stripped a property with that name. The rule-based mock never noticed. Fixed in
-`inline_schema`, with a regression test (`test_inline_schema_keeps_fields_named_title`). The numbers above
-are from the run after the fix.
+`inline_schema`, with a regression test (`test_inline_schema_keeps_fields_named_title`). Run A is the run
+after that fix.
 
 ## Re-running
 
 ```bash
 createdb qa_eval                     # the runner rebuilds this database; the name must end in _eval
 make eval-mock                       # mock models, no credentials
-make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock   # real Bedrock (Nova Pro vs Nova Micro, ap-south-1)
+make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock   # real Bedrock, Nova Pro vs Nova Micro, prompt v2
+make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock PROMPT_VERSION=1   # the original prompt
 ```
 
-A real run costs about $0.18 in total (Nova Pro is ~95% of it) and takes about 5 minutes.
+A real run costs about $0.18 (Nova Pro is about 95% of it) and takes about 5 minutes.

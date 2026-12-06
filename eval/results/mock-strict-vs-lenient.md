@@ -1,6 +1,6 @@
 # Evaluation run: mock-strict vs mock-cheap-lenient
 
-Generated 2026-12-06T12:08:26+00:00. Embeddings: `mock`. Bedrock region: `us-east-1`.
+Generated 2026-12-06T12:22:54+00:00. Embeddings: `mock`. Bedrock region: `us-east-1`. Evaluator prompt: v1.
 
 ## Summary
 
@@ -14,7 +14,7 @@ Generated 2026-12-06T12:08:26+00:00. Embeddings: `mock`. Bedrock region: `us-eas
 | Missed violations (labelled compliant) | 0 | 11 |
 | Compliant chats flagged | 0% | 0% |
 | Score MAE vs expected | 5.2667 | 20.7143 |
-| Job latency p50 / p95 | 491 / 514 ms | 259 / 306 ms |
+| Job latency p50 / p95 | 487 / 512 ms | 265 / 288 ms |
 | LLM calls (errors) | 112 (5) | 112 (5) |
 | Tokens, all jobs | 68,688 | 66,680 |
 | Cost, all jobs | $0.0825 | $0.0030 |
