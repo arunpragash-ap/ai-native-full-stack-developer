@@ -4,7 +4,6 @@ import hashlib
 import json
 import math
 import re
-from functools import lru_cache
 
 from app.core.config import get_settings
 
@@ -30,10 +29,9 @@ def mock_embed(text: str) -> list[float]:
     return [v / norm for v in vec]
 
 
-@lru_cache
 def _bedrock():
-    import boto3
-    return boto3.client("bedrock-runtime", region_name=get_settings().aws_region)
+    from app.core import aws
+    return aws.bedrock_runtime()
 
 
 def bedrock_embed(text: str) -> list[float]:

@@ -24,7 +24,29 @@ def _public_s3():
     return boto3.client("s3", region_name=s.aws_region, endpoint_url=s.s3_public_endpoint_url or s.aws_endpoint_url)
 
 
+def bedrock_runtime(read_timeout: int = 60):
+    """Bedrock client that ignores the LocalStack endpoint and, when set, uses BEDROCK_AWS_PROFILE.
+
+    An explicit profile takes precedence over the AWS_ACCESS_KEY_ID/SECRET env vars, which locally hold
+    LocalStack's dummy keys. The explicit endpoint overrides AWS_ENDPOINT_URL for the same reason.
+    """
+    return _bedrock_runtime(read_timeout)
+
+
+@lru_cache(maxsize=16)
+def _bedrock_runtime(read_timeout: int):
+    from botocore.config import Config
+
+    s = get_settings()
+    region = s.bedrock_region or s.aws_region
+    session = boto3.Session(profile_name=s.bedrock_aws_profile) if s.bedrock_aws_profile else boto3.Session()
+    cfg = Config(read_timeout=read_timeout, connect_timeout=5, retries={"max_attempts": 1, "mode": "standard"})
+    return session.client("bedrock-runtime", region_name=region, config=cfg,
+                          endpoint_url=f"https://bedrock-runtime.{region}.amazonaws.com")
+
+
 def reset_clients() -> None:
+    _bedrock_runtime.cache_clear()
     _client.cache_clear()
     _public_s3.cache_clear()
 

@@ -6,10 +6,7 @@ Models without tool support get a JSON-only instruction and the text is parsed.
 
 import json
 import time
-from functools import lru_cache
 
-import boto3
-from botocore.config import Config
 from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError
 
 from app.ai.providers.base import (
@@ -20,18 +17,15 @@ from app.ai.providers.base import (
     inline_schema,
     parse_json_text,
 )
-from app.core.config import get_settings
+from app.core import aws
 
 TRANSIENT_CODES = {"ThrottlingException", "ServiceUnavailableException", "InternalServerException",
                    "ModelTimeoutException", "ModelNotReadyException", "TooManyRequestsException"}
 TOOL_NAME = "submit_result"
 
 
-@lru_cache(maxsize=16)
 def _client(timeout_s: int):
-    s = get_settings()
-    cfg = Config(read_timeout=timeout_s, connect_timeout=5, retries={"max_attempts": 1, "mode": "standard"})
-    return boto3.client("bedrock-runtime", region_name=s.aws_region, config=cfg)
+    return aws.bedrock_runtime(timeout_s)
 
 
 class BedrockProvider:

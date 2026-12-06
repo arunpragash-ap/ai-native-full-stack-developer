@@ -4,6 +4,9 @@
 x-backend: &backend
   build: ./backend
   env_file: .env
+  # Real Bedrock from Docker: set BEDROCK_AWS_DIR=$HOME/.aws (and BEDROCK_AWS_PROFILE) in .env.
+  # The default mounts an empty folder, so nothing from the host is shared.
+  volumes: ["${BEDROCK_AWS_DIR:-./infra/aws-empty}:/home/appuser/.aws:ro"]
   depends_on:
     postgres:
       condition: service_healthy
