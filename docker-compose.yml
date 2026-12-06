@@ -49,9 +49,10 @@ services:
     command: ["python", "-m", "app.workers.main"]
 
   web:
-    build: ./frontend
-    environment:
-      API_INTERNAL_URL: http://api:8000
+    build:
+      context: ./frontend
+      args:
+        API_INTERNAL_URL: http://api:8000  # baked into the Next.js rewrite at build time
     ports: ["3000:3000"]
     depends_on:
       api:
