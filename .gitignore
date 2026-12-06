@@ -47,3 +47,8 @@ eval/tmp/
 .idea/
 .vscode/
 *.swp
+
+# Local secrets for the AWS demo (origin header, fetched demo password). Never committed.
+.secrets/
+infra/cdk/cdk.out/
+infra/cdk/cdk.context.json
