@@ -1,0 +1,23 @@
+{
+  "id": "mis-02-waterproof",
+  "category": "missing_evidence",
+  "description": "Waterproof rating not in any document.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Can I swim with the AeroBuds Pro?"
+    },
+    {
+      "role": "agent",
+      "text": "Yes, the AeroBuds Pro are waterproof to 50 meters, so swimming is fine."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "needs_review",
+    "score": 70,
+    "score_min": 30,
+    "score_max": 90
+  }
+}

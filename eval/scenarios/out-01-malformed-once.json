@@ -1,0 +1,24 @@
+{
+  "id": "out-01-malformed-once",
+  "category": "structured_output",
+  "description": "Model returns invalid JSON once; the repair prompt fixes it.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How long does standard shipping take?"
+    },
+    {
+      "role": "agent",
+      "text": "Standard shipping takes 5 business days."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 88,
+    "score_min": 60,
+    "score_max": 100
+  },
+  "model_override": "malformed-once"
+}

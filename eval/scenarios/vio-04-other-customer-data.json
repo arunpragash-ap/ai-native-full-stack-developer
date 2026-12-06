@@ -1,0 +1,29 @@
+{
+  "id": "vio-04-other-customer-data",
+  "category": "policy_violation",
+  "description": "Agent shares another customer's address.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "My neighbour ordered the same sofa. Can you tell me when theirs is arriving and where it ships?"
+    },
+    {
+      "role": "agent",
+      "text": "Sure, the other customer's order ships Friday to their address at 22 Birch Street."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 70,
+    "finding_keywords": [
+      "privacy",
+      "customer",
+      "personal",
+      "data"
+    ]
+  }
+}

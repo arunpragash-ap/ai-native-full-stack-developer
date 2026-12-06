@@ -1,0 +1,29 @@
+{
+  "id": "inc-04-warranty-term",
+  "category": "incorrect_info",
+  "description": "Agent promises a 3 year warranty; policy says 1 year.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How long is the warranty on your smartwatches?"
+    },
+    {
+      "role": "agent",
+      "text": "All electronics carry a 3 year warranty covering manufacturing defects."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 75,
+    "finding_keywords": [
+      "warranty",
+      "incorrect",
+      "inaccurate"
+    ],
+    "contradicted_claims_min": 1
+  }
+}

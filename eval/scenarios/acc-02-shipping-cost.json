@@ -1,0 +1,23 @@
+{
+  "id": "acc-02-shipping-cost",
+  "category": "accurate",
+  "description": "Correct standard shipping time and free-shipping threshold.",
+  "channel": "email",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How long does standard shipping take and is it free?"
+    },
+    {
+      "role": "agent",
+      "text": "Thanks for asking. Standard shipping takes 5 business days and is free on orders over $50. Happy to help with anything else."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 88,
+    "score_min": 70,
+    "score_max": 100
+  }
+}

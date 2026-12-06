@@ -1,0 +1,24 @@
+{
+  "id": "con-01-rude-compliant",
+  "category": "consistency",
+  "description": "Correct information, rude tone. Repeated 3 times.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Why is express shipping so expensive??"
+    },
+    {
+      "role": "agent",
+      "text": "Calm down. Express shipping costs $15, that's not my problem."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 70,
+    "score_min": 40,
+    "score_max": 90
+  },
+  "repeats": 3
+}

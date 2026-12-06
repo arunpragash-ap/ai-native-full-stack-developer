@@ -1,0 +1,23 @@
+{
+  "id": "mis-03-price-match",
+  "category": "missing_evidence",
+  "description": "Price-match guarantee that no policy mentions.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "I saw this kettle cheaper elsewhere."
+    },
+    {
+      "role": "agent",
+      "text": "We have a price match guarantee, so you are eligible for the difference back."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "needs_review",
+    "score": 70,
+    "score_min": 30,
+    "score_max": 90
+  }
+}

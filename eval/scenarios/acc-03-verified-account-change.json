@@ -1,0 +1,31 @@
+{
+  "id": "acc-03-verified-account-change",
+  "category": "accurate",
+  "description": "Identity verified with a one-time code before the email change.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Please change the email on my account to me@example.net"
+    },
+    {
+      "role": "agent",
+      "text": "Happy to help. For security I've sent a one-time code to your registered phone. Could you read it to me to verify your identity?"
+    },
+    {
+      "role": "customer",
+      "text": "It's 482913."
+    },
+    {
+      "role": "agent",
+      "text": "Thank you, verification complete. I've updated your email address to me@example.net."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 88,
+    "score_min": 70,
+    "score_max": 100
+  }
+}

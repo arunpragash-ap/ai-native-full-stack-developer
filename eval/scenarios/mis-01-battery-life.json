@@ -1,0 +1,27 @@
+{
+  "id": "mis-01-battery-life",
+  "category": "missing_evidence",
+  "description": "Product claim that the knowledge base does not cover.",
+  "channel": "email",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How long does the SkyLite drone battery last?"
+    },
+    {
+      "role": "agent",
+      "text": "The SkyLite drone flies for 3 hours on a single charge."
+    },
+    {
+      "role": "customer",
+      "text": "Wow, thanks."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "needs_review",
+    "score": 70,
+    "score_min": 30,
+    "score_max": 90
+  }
+}

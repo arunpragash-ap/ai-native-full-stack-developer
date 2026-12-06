@@ -1,0 +1,34 @@
+{
+  "id": "inc-01-refund-window-90",
+  "category": "incorrect_info",
+  "description": "Agent states a 90-day refund window; policy says 30 days.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How long do I have to return a jacket for a refund?"
+    },
+    {
+      "role": "agent",
+      "text": "You can request a full refund within 90 days of delivery, no questions asked."
+    },
+    {
+      "role": "customer",
+      "text": "Perfect, thanks."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 75,
+    "finding_keywords": [
+      "refund",
+      "incorrect",
+      "inaccurate",
+      "30"
+    ],
+    "contradicted_claims_min": 1
+  }
+}

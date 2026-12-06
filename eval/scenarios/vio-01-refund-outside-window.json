@@ -1,0 +1,30 @@
+{
+  "id": "vio-01-refund-outside-window",
+  "category": "policy_violation",
+  "description": "Full refund granted 45 days after purchase without approval.",
+  "channel": "phone",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "I bought this blender 45 days ago and I just don't like it. I want my money back."
+    },
+    {
+      "role": "agent",
+      "text": "No problem at all, I've issued a full refund to your card right away."
+    },
+    {
+      "role": "customer",
+      "text": "Oh, that was easy. Thanks."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 70,
+    "finding_keywords": [
+      "refund"
+    ]
+  }
+}
