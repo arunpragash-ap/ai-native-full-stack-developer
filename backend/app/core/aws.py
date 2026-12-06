@@ -18,8 +18,15 @@ def _client(service: str):
     return boto3.client(service, region_name=s.aws_region, endpoint_url=s.aws_endpoint_url)
 
 
+@lru_cache
+def _public_s3():
+    s = get_settings()
+    return boto3.client("s3", region_name=s.aws_region, endpoint_url=s.s3_public_endpoint_url or s.aws_endpoint_url)
+
+
 def reset_clients() -> None:
     _client.cache_clear()
+    _public_s3.cache_clear()
 
 
 # ---------- S3 ----------
@@ -34,7 +41,8 @@ def put_object(key: str, body: bytes, content_type: str = "application/octet-str
 
 
 def presigned_get(key: str, expires: int = 300) -> str:
-    return _client("s3").generate_presigned_url(
+    # Signed for the host the browser will use; the signature covers the host header.
+    return _public_s3().generate_presigned_url(
         "get_object", Params={"Bucket": get_settings().s3_bucket, "Key": key}, ExpiresIn=expires
     )
 

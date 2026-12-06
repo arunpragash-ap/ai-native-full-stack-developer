@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # AWS (LocalStack/moto locally when aws_endpoint_url is set)
     aws_region: str = "us-east-1"
     aws_endpoint_url: str | None = None
+    # Endpoint used only to sign browser download links. In Compose the services reach LocalStack as
+    # http://localstack:4566 but the browser must use http://localhost:4566. Unset on AWS.
+    s3_public_endpoint_url: str | None = None
     s3_bucket: str = "qa-platform-local"
     sqs_queue_url: str | None = None
     sqs_dlq_url: str | None = None
