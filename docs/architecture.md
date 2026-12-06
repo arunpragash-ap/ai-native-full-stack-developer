@@ -242,6 +242,8 @@ flowchart LR
 
 Every table below except `organizations` carries `org_id` (some columns omitted for readability).
 
+Citations are stored as a validated `jsonb` array (`chunk_id`, `document_id`, `title`, `quote`) on claims, policy findings and criterion scores, not as a separate table. Each chunk ID is checked against the org-scoped retrieval set before it is saved, and the quote is copied so the evidence stays readable even if the document is later deleted.
+
 ```mermaid
 erDiagram
     organizations ||--o{ users : has
@@ -268,10 +270,9 @@ erDiagram
     evaluations ||--o{ criterion_scores : has
     evaluations ||--o{ claims : has
     evaluations ||--o{ policy_findings : has
-    claims ||--o{ citations : cites
-    policy_findings ||--o{ citations : cites
-    criterion_scores ||--o{ citations : cites
-    citations }o--|| kb_chunks : references
+    claims }o--o{ kb_chunks : "cites (citations jsonb)"
+    policy_findings }o--o{ kb_chunks : "cites (citations jsonb)"
+    criterion_scores }o--o{ kb_chunks : "cites (citations jsonb)"
 
     evaluations ||--o{ reviews : "reviewed by"
     reviews ||--o{ review_criterion_overrides : has
