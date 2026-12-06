@@ -1,10 +1,12 @@
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # ENV_FILE="" disables the dotenv file (the test suite does this so a local .env never leaks in).
+    model_config = SettingsConfigDict(env_file=os.environ.get("ENV_FILE", ".env") or None, extra="ignore")
 
     app_env: str = "local"
     database_url: str = "postgresql+psycopg://localhost/qa_dev"
@@ -25,6 +27,12 @@ class Settings(BaseSettings):
     sqs_queue_url: str | None = None
     sqs_dlq_url: str | None = None
     queue_backend: str = "sqs"  # sqs | memory
+
+    # Bedrock. Its client never uses aws_endpoint_url (LocalStack), so S3/SQS can stay local while
+    # Bedrock calls go to real AWS. bedrock_aws_profile picks a named profile from ~/.aws locally;
+    # leave it unset on AWS, where the ECS task role supplies credentials.
+    bedrock_region: str | None = None  # defaults to aws_region
+    bedrock_aws_profile: str | None = None
 
     # AI
     llm_provider_default: str = "mock"

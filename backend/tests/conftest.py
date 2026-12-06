@@ -1,5 +1,6 @@
 import os
 
+os.environ["ENV_FILE"] = ""  # never read backend/.env: tests use moto and the memory queue
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://localhost/qa_test")
 os.environ["QUEUE_BACKEND"] = "memory"
 os.environ["EMBEDDING_PROVIDER"] = "mock"
@@ -10,7 +11,8 @@ os.environ["JOB_HEARTBEAT_SECONDS"] = "3600"
 os.environ["AWS_ACCESS_KEY_ID"] = "testing"
 os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
 os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
-os.environ.pop("AWS_ENDPOINT_URL", None)
+for _k in ("AWS_ENDPOINT_URL", "AWS_PROFILE", "S3_PUBLIC_ENDPOINT_URL", "BEDROCK_AWS_PROFILE"):
+    os.environ.pop(_k, None)
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
