@@ -112,9 +112,11 @@ class MockProvider:
             data = self._injection_obedient(req)
         else:
             data = self._strict(req)
+        # Simulated model time (a smaller "cheap" model answers faster). MOCK_LATENCY_SCALE=0 in tests.
+        # Report the measured time only, so LLM latency can never exceed the job's wall-clock time.
         if scale:
-            time.sleep(0.02 * scale)
-        latency = int((time.perf_counter() - t0) * 1000) + (35 if behavior == "lenient" else 90)
+            time.sleep((0.035 if behavior == "lenient" else 0.09) * scale)
+        latency = int((time.perf_counter() - t0) * 1000)
         in_tokens = (len(req.system) + len(req.user)) // 4
         out_tokens = len(json.dumps(data)) // 4
         return LLMResult(data=data, input_tokens=in_tokens, output_tokens=out_tokens, latency_ms=latency,

@@ -55,6 +55,7 @@ def test_dashboard_kpis_match_hand_computed(db, evaluated, client, auth):
     assert d["tokens"]["total"] == sum(e.input_tokens + e.output_tokens for e in evs.values())
     assert d["human_reviewed"] == 0 and d["ai_accuracy"]["label_agreement"] is None
     assert d["avg_latency_ms"]["job"] is not None
+    assert d["avg_latency_ms"]["llm"] <= d["avg_latency_ms"]["job"] + 1  # LLM time is part of job time
 
 
 def test_review_updates_accuracy_and_pending(db, evaluated, client, auth):
