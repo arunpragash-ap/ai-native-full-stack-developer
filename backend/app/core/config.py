@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://localhost/qa_dev"
 
     # Auth
-    jwt_secret: str = "change-me-local-only"
+    jwt_secret: str = "local-dev-only-secret-change-me-0123456789"
     jwt_ttl_minutes: int = 480
     cookie_secure: bool = False
     allowed_origins: str = "http://localhost:3000"
