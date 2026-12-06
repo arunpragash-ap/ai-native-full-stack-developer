@@ -19,6 +19,15 @@ for r in (auth, conversations, knowledge, config, evaluations, regression):
     app.include_router(r.router)
 
 
+@app.on_event("startup")
+def _maybe_start_worker():
+    from app.core.config import get_settings
+    if get_settings().worker_inprocess:
+        from app.workers.main import Worker
+        Worker(concurrency=2).start()
+        log.info("in-process worker enabled")
+
+
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))

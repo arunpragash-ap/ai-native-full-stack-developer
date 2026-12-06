@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     aws_endpoint_url: str | None = None
     s3_bucket: str = "qa-platform-local"
     sqs_queue_url: str | None = None
+    sqs_dlq_url: str | None = None
     queue_backend: str = "sqs"  # sqs | memory
 
     # AI
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
     job_heartbeat_seconds: int = 30
     job_max_attempts: int = 3
     job_retry_delay_s: float = 30.0
+    worker_concurrency: int = 4
+    # Local convenience: run the worker inside the API process (memory queue, no Docker needed)
+    worker_inprocess: bool = False
 
     @property
     def origins(self) -> list[str]:
