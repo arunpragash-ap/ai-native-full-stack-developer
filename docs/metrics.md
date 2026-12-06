@@ -2,9 +2,11 @@
 
 Exact definitions for every number the platform shows, so results are reproducible and explainable.
 
-**Scope rule:** dashboard and reports use only `purpose = production` evaluations. Playground, dataset (regression) and consistency runs are excluded from every aggregate. When a conversation has several production evaluations, the **latest succeeded** one counts.
+**Scope rule:** dashboard and reports use only `purpose = production` evaluations. Playground, dataset (regression), consistency and prompt-test runs are excluded from every aggregate. When a conversation has several production evaluations, the **latest succeeded** one counts.
 
-Excluded from analytics does **not** mean hidden: authorized users (`evaluation:read`) can still open playground and regression jobs and their execution traces on the Executions page, filtered by purpose.
+Excluded from analytics does **not** mean hidden: authorized users (`evaluation:read`) can still open playground, regression and prompt-test jobs and their execution traces on the Executions page, filtered by purpose.
+
+**Prompt tests** (`purpose = prompt_test`): an admin runs a prompt version, usually an unpublished draft, on one conversation. The base configuration supplies model, criteria and temperature; the prompt's templates are copied into the job snapshot. The result is compared with the conversation's latest production evaluation and never changes production.
 
 ---
 
