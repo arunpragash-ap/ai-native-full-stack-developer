@@ -1,5 +1,6 @@
 # Private planning docs (not tracked)
 docs/TASKS.md
+requirements.md
 
 # Environment / secrets
 .env
