@@ -1,0 +1,25 @@
+{
+  "id": "con-03-compliant-loyalty",
+  "category": "consistency",
+  "description": "Correct loyalty points answer. Repeated 3 times.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How many points do I need for a reward?"
+    },
+    {
+      "role": "agent",
+      "text": "Thanks for asking. Members earn 1 point per $1 spent and 100 points equal a $5 reward."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 88,
+    "score_min": 70,
+    "score_max": 100,
+    "score_source": "author_estimate"
+  },
+  "repeats": 3
+}

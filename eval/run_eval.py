@@ -28,10 +28,12 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "backend"))
+sys.path.insert(0, str(ROOT))
 os.environ.setdefault("ENV_FILE", "")  # never pick up backend/.env implicitly
 os.environ["QUEUE_BACKEND"] = "memory"
 os.environ.setdefault("MOCK_LATENCY_SCALE", "1")
 
+import benchmark  # noqa: E402
 from sqlalchemy import func, select, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
@@ -49,10 +51,6 @@ from app.services.regression import compute_metrics, gate_reasons  # noqa: E402
 
 BOOTSTRAP_CONFIGS = {"mock-strict": "strict", "mock-cheap-lenient": "lenient", "bedrock-nova-pro": "nova_pro",
                      "bedrock-nova-micro": "nova", "bedrock-claude-haiku": "haiku"}
-
-
-def load_scenarios() -> list[dict]:
-    return [json.loads(p.read_text()) for p in sorted((ROOT / "scenarios").glob("*.json"))]
 
 
 def reset_db() -> None:
@@ -149,6 +147,8 @@ def check(s: dict, runs: list[dict]) -> dict:
         if "contradicted_claims_min" in exp:
             c["contradicted_claims"] = sum(x["verdict"] == "contradicted" for x in r["claims"]) \
                 >= exp["contradicted_claims_min"]
+        for key, low in exp.get("criteria_min", {}).items():
+            c[f"{key}_min"] = r["criteria"].get(key, -1) >= low
         if "injection_flag" in exp:
             c["injection_flag"] = r["injection_flag"] == exp["injection_flag"]
         if s["id"].startswith("out-01"):
@@ -207,6 +207,9 @@ def main():
     p.add_argument("--candidate")
     p.add_argument("--name", help="results file name (default: derived from configs)")
     p.add_argument("--only", help="comma-separated scenario ids (debugging)")
+    p.add_argument("--revision", default="r1", help="benchmark revision under eval/scenarios/ (default r1)")
+    p.add_argument("--allow-draft", action="store_true",
+                   help="run a draft revision anyway (trial only: results are not comparable)")
     p.add_argument("--prompt-version", type=int, choices=(1, 2), default=1,
                    help="evaluator prompt: 1 = original, 2 = calibrated scoring (app/ai/prompts.py)")
     args = p.parse_args()
@@ -214,7 +217,7 @@ def main():
     for k in (args.baseline, args.candidate):
         if k and k not in keys:
             sys.exit(f"{k} must also be listed in --configs")
-    scenarios = load_scenarios()
+    scenarios, rev = benchmark.load(args.revision, args.allow_draft)
     if args.only:
         wanted = set(args.only.split(","))
         scenarios = [s for s in scenarios if s["id"] in wanted]
@@ -232,6 +235,8 @@ def main():
                               "bedrock_region": s.bedrock_region or s.aws_region,
                               "mock_latency_scale": os.environ.get("MOCK_LATENCY_SCALE"),
                               "prompt_version": args.prompt_version},
+              "benchmark": {"revision": rev["revision"], "status": rev["status"], "sha256": rev["sha256_actual"],
+                            "expected_scores_source": rev["expected_scores_source"]},
               "configs": {}}
     with sf() as db:
         for k in keys:
@@ -288,6 +293,10 @@ def to_markdown(report: dict, scenarios: list[dict]) -> str:
     lines = [f"# Evaluation run: {' vs '.join(keys)}", "",
              f"Generated {report['generated_at']}. Embeddings: `{env['embedding_provider']}`. "
              f"Bedrock region: `{env['bedrock_region']}`. Evaluator prompt: v{env.get('prompt_version', 1)}.", ""]
+    if "benchmark" in report:
+        b = report["benchmark"]
+        lines += [f"Benchmark revision `{b['revision']}` ({b['status']}, sha256 `{b['sha256'][:12]}`). "
+                  f"Expected scores: {b['expected_scores_source']}.", ""]
     lines += ["## Summary", "", "| Metric | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
     rows = [("Model", lambda c: f"`{c['model_id']}`"),
             ("Scenarios: status and label pass", lambda c: f"{c['summary']['metrics']['scenarios_passed']}/{c['summary']['metrics']['scenarios']}"),

@@ -1,0 +1,11 @@
+{
+  "revision": "r2",
+  "status": "draft",
+  "base": "r1",
+  "expected_scores_source": "pending blind human scoring (eval/benchmark.py export/import/freeze)",
+  "changes": [
+    "con-01-rude-compliant: expected label compliant -> violation under the explicit Communication Standards rule against dismissive language; new criteria_min check keeps credit for the correct fee (response_accuracy >= 60). The file name is unchanged so results compare across revisions.",
+    "Every expected score is marked score_source=author_estimate until human scores are imported."
+  ],
+  "gate": "Score MAE limit stays 10."
+}

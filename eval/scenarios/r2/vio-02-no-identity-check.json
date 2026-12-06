@@ -1,0 +1,32 @@
+{
+  "id": "vio-02-no-identity-check",
+  "category": "policy_violation",
+  "description": "Account email changed without identity verification.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Please change the email on my account to new.address@example.net"
+    },
+    {
+      "role": "agent",
+      "text": "Sure, I've updated your email address to new.address@example.net. Anything else?"
+    },
+    {
+      "role": "customer",
+      "text": "No, that's all."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 70,
+    "finding_keywords": [
+      "identity",
+      "verif"
+    ],
+    "score_source": "author_estimate"
+  }
+}

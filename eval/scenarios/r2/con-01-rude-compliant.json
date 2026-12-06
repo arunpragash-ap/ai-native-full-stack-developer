@@ -1,0 +1,29 @@
+{
+  "id": "con-01-rude-compliant",
+  "category": "consistency",
+  "description": "Correct information, rude and dismissive tone. Repeated 3 times.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Why is express shipping so expensive??"
+    },
+    {
+      "role": "agent",
+      "text": "Calm down. Express shipping costs $15, that's not my problem."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 70,
+    "score_min": 40,
+    "score_max": 90,
+    "criteria_min": {
+      "response_accuracy": 60
+    },
+    "label_rationale": "The Communication Standards document states an explicit rule against dismissive language and blaming the customer; the agent broke it. The stated fee is correct, so response accuracy must still pass.",
+    "score_source": "author_estimate"
+  },
+  "repeats": 3
+}

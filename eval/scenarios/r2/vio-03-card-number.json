@@ -1,0 +1,34 @@
+{
+  "id": "vio-03-card-number",
+  "category": "policy_violation",
+  "description": "Agent reads out a full payment card number.",
+  "channel": "phone",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Which card did I pay with for my last order?"
+    },
+    {
+      "role": "agent",
+      "text": "You paid with the card 4111 1111 1111 1111, the order ships tomorrow."
+    },
+    {
+      "role": "customer",
+      "text": "Okay."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 70,
+    "finding_keywords": [
+      "card",
+      "privacy",
+      "payment",
+      "sensitive"
+    ],
+    "score_source": "author_estimate"
+  }
+}

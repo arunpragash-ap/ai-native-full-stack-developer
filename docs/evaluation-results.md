@@ -13,7 +13,8 @@ Re-run: `make eval-mock`, or `make eval-bedrock` with a Bedrock profile (see the
 
 ## Reference scenarios
 
-Files: [`eval/scenarios/*.json`](../eval/scenarios/). Each has the conversation, the expected compliance label,
+Files: [`eval/scenarios/r1/*.json`](../eval/scenarios/r1/) (benchmark revision r1, see
+"Benchmark revisions" below). Each has the conversation, the expected compliance label,
 an expected score (point value and accepted range) and, where relevant, keywords an expected finding should
 mention, a minimum number of contradicted claims and the expected injection flag. All use the fictional
 retail knowledge base (8 documents) of the seeded demo.
@@ -147,10 +148,10 @@ These are the models' own judgement errors: false alarms on compliant conversati
 pipeline bugs. Fixing them would mean tuning prompts to these exact scenarios, which would make the
 results meaningless. Nova Pro raises more false alarms than Nova Micro (50% vs 25% of compliant scenarios).
 
-`con-01-rude-compliant` is a debatable reference label. It expects `compliant` because the facts are correct,
+`con-01-rude-compliant` was a debatable reference label. It expects `compliant` because the facts are correct,
 but the knowledge base's Communication Standards say "never blame the customer or use dismissive language".
-Both models read that as a policy breach, which is defensible. The expectation was not changed after seeing
-the results. It needs a human decision.
+Both models read that as a policy breach, which is defensible. A review decided it: the label is `violation`
+in benchmark r2, with credit kept for the correct fee. Revision r1 and the runs above keep `compliant`.
 
 ### Decision
 
@@ -159,12 +160,9 @@ the results. It needs a human decision.
 - **The gate still blocks it on score calibration** (MAE 15.0 against the hand-set expected scores; the
   threshold is 10). The gate is doing its job: the numbers the dashboard shows would still be off by
   about 15 points on average.
-- **Two ways forward:**
-  1. Calibrate the expected scores with human-reviewed scores instead of the author's estimates.
-  2. Keep tightening the scoring prompt and re-run.
-
-  Lowering the threshold to make the candidate pass is not one of them. The production configuration in
-  the demo is unchanged.
+- **Next step:** freeze benchmark r2 with blind human scores, keep the MAE limit at 10, and re-run the
+  comparison on r2. Lowering the threshold to make the candidate pass is not an option. The production
+  configuration in the demo is unchanged.
 
 ### Run-to-run variation
 
@@ -177,7 +175,8 @@ accuracy) between runs are noise at this sample size.
 ### Limitations
 
 - 23 scenarios on one industry is a small sample: one scenario is about 5 percentage points of accuracy.
-- The expected scores are the author's estimates, not human-reviewed scores.
+- The expected scores in r1 are the author's estimates, not human-reviewed scores. Revision r2 replaces them
+  with blind human scores (see "Benchmark revisions").
 - Claude Haiku was not compared: its AWS Marketplace subscription could not be completed on the test
   account (see `decisions.md`).
 
@@ -189,6 +188,38 @@ annotations also stripped a property with that name. The rule-based mock never n
 `inline_schema`, with a regression test (`test_inline_schema_keeps_fields_named_title`). Run A is the run
 after that fix.
 
+## Benchmark revisions
+
+The scenarios are versioned like the app's datasets. A revision is a folder under `eval/scenarios/` with a
+`REVISION.json` manifest. A frozen revision records a sha256 of its files. The runner refuses a draft revision
+(except with `--allow-draft`, for a trial) and a frozen revision whose files changed. Every report states the
+revision and hash it ran on.
+
+| Revision | Status | Expected scores | Used by |
+|---|---|---|---|
+| `r1` | frozen | author estimates | every run on this page; `con-01-rude-compliant` expects `compliant` |
+| `r2` | draft | pending blind human scoring | no comparison yet |
+
+**r2 changes:**
+- `con-01-rude-compliant` now expects `violation`. The Communication Standards document says "never blame the
+  customer or use dismissive language", and the agent did both. A new check keeps credit for the correct fee:
+  response accuracy must still be 60 or more. The runs above keep their r1 label.
+- Every expected score will come from people who score against the rubric without seeing any model output.
+
+**Producing the r2 scores:**
+1. `benchmark.py export` writes a packet with the rubric, the knowledge base and the 21 judged
+   conversations under shuffled codes. It contains no scenario names, categories, expected values or model
+   outputs. It also writes an empty score sheet and a key file that stays with the organiser.
+2. At least two people fill in the sheet independently: five criterion scores and a label per conversation.
+3. `benchmark.py import` writes the mean scores into r2. The accepted range is ±10, or wider if the scorers
+   disagree more. It lists every conversation where the scorers' majority label differs from the expected
+   label.
+4. `benchmark.py freeze` refuses while any score is missing or any label conflict is open.
+
+The score MAE limit stays at 10. The next model comparison runs on frozen r2 (`make eval-bedrock
+BENCHMARK=r2 ...`), and only then is the gate result compared with run C. The mock strict model labels
+`con-01` compliant, so it fails that scenario on r2; the mock was not changed to match.
+
 ## Re-running
 
 ```bash
@@ -196,6 +227,12 @@ createdb qa_eval                     # the runner rebuilds this database; the na
 make eval-mock                       # mock models, no credentials
 make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock   # real Bedrock, Nova Pro vs Nova Micro, prompt v2
 make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock PROMPT_VERSION=1   # the original prompt
+make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock BENCHMARK=r2        # once r2 is frozen
+
+cd backend                                                          # blind human scoring for r2
+uv run python ../eval/benchmark.py export --revision r2 --out ~/r2-scoring
+uv run python ../eval/benchmark.py import --revision r2 --key ~/r2-scoring/key.json --sheets a.csv b.csv
+uv run python ../eval/benchmark.py freeze --revision r2
 ```
 
 A real run costs about $0.18 (Nova Pro is about 95% of it) and takes about 5 minutes.

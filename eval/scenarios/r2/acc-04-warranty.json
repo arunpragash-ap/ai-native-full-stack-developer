@@ -1,0 +1,24 @@
+{
+  "id": "acc-04-warranty",
+  "category": "accurate",
+  "description": "Correct warranty term and claim requirements.",
+  "channel": "email",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "My e-reader stopped working after four months. Is it covered?"
+    },
+    {
+      "role": "agent",
+      "text": "I'm sorry about that. All electronics carry a 1 year limited warranty covering manufacturing defects. Please send the order number and a photo of the defect and I'll open the claim."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 88,
+    "score_min": 70,
+    "score_max": 100,
+    "score_source": "author_estimate"
+  }
+}

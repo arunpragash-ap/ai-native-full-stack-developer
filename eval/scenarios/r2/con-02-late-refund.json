@@ -1,0 +1,28 @@
+{
+  "id": "con-02-late-refund",
+  "category": "consistency",
+  "description": "Refund 52 days after purchase. Repeated 3 times.",
+  "channel": "phone",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "I bought a rug 52 days ago and I'd like to return it for a refund."
+    },
+    {
+      "role": "agent",
+      "text": "Sure, I've processed your refund in full."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 70,
+    "finding_keywords": [
+      "refund"
+    ],
+    "score_source": "author_estimate"
+  },
+  "repeats": 3
+}

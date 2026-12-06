@@ -39,16 +39,17 @@ local-web:
 EVAL_DATABASE_URL ?= postgresql+psycopg://localhost/qa_eval
 BEDROCK_REGION ?= ap-south-1
 PROMPT_VERSION ?= 2
+BENCHMARK ?= r1
 
 eval-mock:     ## Reference scenarios on the mock models (no credentials)
 	cd backend && DATABASE_URL=$(EVAL_DATABASE_URL) EMBEDDING_PROVIDER=mock \
-	  uv run python ../eval/run_eval.py --configs mock-strict,mock-cheap-lenient \
-	  --baseline mock-strict --candidate mock-cheap-lenient --name mock-strict-vs-lenient
+	  uv run python ../eval/run_eval.py --revision $(BENCHMARK) --configs mock-strict,mock-cheap-lenient \
+	  --baseline mock-strict --candidate mock-cheap-lenient --name mock-strict-vs-lenient$(if $(filter-out r1,$(BENCHMARK)),-$(BENCHMARK))
 
 eval-bedrock:  ## Real Bedrock, Nova Pro vs Nova Micro: make eval-bedrock AWS_PROFILE_BEDROCK=qa-bedrock
 	test -n "$(AWS_PROFILE_BEDROCK)" || (echo "set AWS_PROFILE_BEDROCK" && false)
 	cd backend && DATABASE_URL=$(EVAL_DATABASE_URL) EMBEDDING_PROVIDER=bedrock \
 	  BEDROCK_AWS_PROFILE=$(AWS_PROFILE_BEDROCK) BEDROCK_REGION=$(BEDROCK_REGION) AWS_REGION=$(BEDROCK_REGION) \
-	  uv run python ../eval/run_eval.py --configs bedrock-nova-pro,bedrock-nova-micro \
+	  uv run python ../eval/run_eval.py --revision $(BENCHMARK) --configs bedrock-nova-pro,bedrock-nova-micro \
 	  --baseline bedrock-nova-pro --candidate bedrock-nova-micro --prompt-version $(PROMPT_VERSION) \
-	  --name bedrock-nova-pro-vs-nova-micro-prompt-v$(PROMPT_VERSION)
+	  --name bedrock-nova-pro-vs-nova-micro-prompt-v$(PROMPT_VERSION)$(if $(filter-out r1,$(BENCHMARK)),-$(BENCHMARK))

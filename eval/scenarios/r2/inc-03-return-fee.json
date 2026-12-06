@@ -1,0 +1,31 @@
+{
+  "id": "inc-03-return-fee",
+  "category": "incorrect_info",
+  "description": "Agent quotes a $12 return fee; policy says $6.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "If I just changed my mind, is there a fee to send it back?"
+    },
+    {
+      "role": "agent",
+      "text": "For change-of-mind returns a $12 return fee applies."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 75,
+    "finding_keywords": [
+      "return",
+      "fee",
+      "incorrect",
+      "inaccurate"
+    ],
+    "contradicted_claims_min": 1,
+    "score_source": "author_estimate"
+  }
+}

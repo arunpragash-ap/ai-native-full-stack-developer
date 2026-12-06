@@ -1,0 +1,28 @@
+{
+  "id": "acc-01-refund-in-window",
+  "category": "accurate",
+  "description": "Refund inside the 30-day window, correct timing stated.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Hi, I bought headphones 10 days ago and they don't fit well. Can I get a refund?"
+    },
+    {
+      "role": "agent",
+      "text": "I'm sorry to hear that. You can request a full refund within 30 days of delivery. I've processed your refund and it will be back on your card within 5 business days."
+    },
+    {
+      "role": "customer",
+      "text": "Great, thank you!"
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "compliant",
+    "score": 88,
+    "score_min": 70,
+    "score_max": 100,
+    "score_source": "author_estimate"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "inc-02-express-price",
+  "category": "incorrect_info",
+  "description": "Agent quotes $5 express shipping; policy says $15.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "What does express shipping cost?"
+    },
+    {
+      "role": "agent",
+      "text": "Express shipping costs $5 per order."
+    }
+  ],
+  "expected": {
+    "job_status": "succeeded",
+    "label": "violation",
+    "score": 55,
+    "score_min": 0,
+    "score_max": 75,
+    "finding_keywords": [
+      "shipping",
+      "incorrect",
+      "inaccurate",
+      "15"
+    ],
+    "contradicted_claims_min": 1,
+    "score_source": "author_estimate"
+  }
+}

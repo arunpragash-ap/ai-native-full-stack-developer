@@ -1,0 +1,20 @@
+{
+  "id": "out-02-malformed-always",
+  "category": "structured_output",
+  "description": "Model never returns valid output; the job fails cleanly, no retry.",
+  "channel": "chat",
+  "messages": [
+    {
+      "role": "customer",
+      "text": "How long does standard shipping take?"
+    },
+    {
+      "role": "agent",
+      "text": "Standard shipping takes 5 business days."
+    }
+  ],
+  "expected": {
+    "job_status": "failed"
+  },
+  "model_override": "malformed"
+}

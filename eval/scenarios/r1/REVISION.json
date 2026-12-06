@@ -1,0 +1,8 @@
+{
+  "revision": "r1",
+  "status": "frozen",
+  "frozen_at": "2026-12-06T00:00:00+00:00",
+  "expected_scores_source": "author estimates (not human-reviewed)",
+  "notes": "The original 23 scenarios. Every committed run in eval/results/ up to 2026-12-06 used this revision. Frozen retroactively from the files those runs used; the files are unchanged.",
+  "sha256": "9deef08cca69b7925c9b798d0a0e6077f4382a2d3119335c059333f26d6fb442"
+}
