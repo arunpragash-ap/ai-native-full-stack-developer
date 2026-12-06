@@ -11,9 +11,13 @@ const NAV: { href: string; label: string; perm: string }[] = [
   { href: "/", label: "Dashboard", perm: "analytics:read" },
   { href: "/conversations", label: "Conversations", perm: "conversation:read" },
   { href: "/reviews", label: "Review queue", perm: "review:write" },
-  { href: "/knowledge", label: "Knowledge base", perm: "kb:read" },
+  { href: "/reports", label: "Reports", perm: "analytics:read" },
+  { href: "/playground", label: "Model playground", perm: "playground:run" },
+  { href: "/datasets", label: "Reference datasets", perm: "evaluation:read" },
   { href: "/regression", label: "Regression & gate", perm: "regression:run" },
   { href: "/executions", label: "AI executions", perm: "evaluation:read" },
+  { href: "/knowledge", label: "Knowledge base", perm: "kb:read" },
+  { href: "/settings", label: "Configuration", perm: "config:read" },
   { href: "/me", label: "My feedback", perm: "self:read" },
 ];
 

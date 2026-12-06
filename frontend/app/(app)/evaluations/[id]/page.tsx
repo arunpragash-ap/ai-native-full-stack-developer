@@ -20,6 +20,16 @@ export default function EvaluationPage({ params }: { params: Promise<{ id: strin
   const [overrides, setOverrides] = useState<Record<string, { score: number; comment: string }>>({});
   const [itemDecisions, setItemDecisions] = useState<Record<string, { type: "claim" | "finding"; decision: "confirm" | "reject" }>>({});
   const [feedback, setFeedback] = useState("");
+  const [datasetId, setDatasetId] = useState("");
+  const datasets = useQuery({
+    queryKey: ["datasets"],
+    queryFn: () => api<{ items: { id: string; name: string }[] }>("/api/datasets"),
+    enabled: can(me, "dataset:write"),
+  });
+  const addToDataset = useMutation({
+    mutationFn: () => api(`/api/datasets/${datasetId}/items/from-evaluation/${id}`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["datasets"] }),
+  });
   const { data: ev, error } = useQuery({ queryKey: ["evaluation", id], queryFn: () => api<Evaluation>(`/api/evaluations/${id}`) });
 
   const submit = useMutation({
@@ -119,6 +129,24 @@ export default function EvaluationPage({ params }: { params: Promise<{ id: strin
             </div>
           ) : (
             <div className="text-sm text-gray-500">Not reviewed yet.</div>
+          )}
+          {ev.review && can(me, "dataset:write") && (
+            <div className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-sm">
+              <span className="text-gray-500">Add to dataset (human result becomes expected):</span>
+              <select className="rounded-md border border-gray-300 px-2 py-1 text-sm" value={datasetId} onChange={(e) => setDatasetId(e.target.value)}>
+                <option value="">Choose…</option>
+                {datasets.data?.items.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+              <Button variant="secondary" disabled={!datasetId || addToDataset.isPending} onClick={() => addToDataset.mutate()}>
+                Add
+              </Button>
+              {addToDataset.isSuccess && <span className="text-emerald-700">Added to draft</span>}
+              <ErrorBox error={addToDataset.error} />
+            </div>
           )}
         </Card>
       </div>
