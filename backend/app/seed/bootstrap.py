@@ -39,18 +39,18 @@ DEFAULT_MODELS = [
     {"key": "mock-injection-obedient", "display_name": "Mock model that obeys injected instructions",
      "provider": "mock", "model_id": "injection-obedient", "input_price_per_1k": 0.0001,
      "output_price_per_1k": 0.0004},
-    # Bedrock prices: us-east-1 on-demand list prices per 1K tokens. Check the Bedrock pricing page for
-    # ap-south-1 and edit them in Settings > Models (an edit creates a new registry row).
+    # Bedrock prices: ap-south-1 (Mumbai) on-demand Standard tier, per 1K tokens. Edit them in
+    # Settings > Models (an edit creates a new registry row, so past costs keep their old price).
     {"key": "bedrock-nova-pro", "display_name": "Amazon Nova Pro on Bedrock", "provider": "bedrock",
-     "model_id": "apac.amazon.nova-pro-v1:0", "input_price_per_1k": 0.0008,
-     "output_price_per_1k": 0.0032, "timeout_s": 60},
+     "model_id": "apac.amazon.nova-pro-v1:0", "input_price_per_1k": 0.00094,
+     "output_price_per_1k": 0.00376, "timeout_s": 60},
     {"key": "bedrock-claude-haiku", "display_name": "Claude Haiku on Bedrock (needs AWS Marketplace subscription)",
      "provider": "bedrock",
      "model_id": "global.anthropic.claude-haiku-4-5-20251001-v1:0", "input_price_per_1k": 0.001,
      "output_price_per_1k": 0.005, "timeout_s": 60},
     {"key": "bedrock-nova-micro", "display_name": "Amazon Nova Micro on Bedrock", "provider": "bedrock",
-     "model_id": "apac.amazon.nova-micro-v1:0", "input_price_per_1k": 0.000035,
-     "output_price_per_1k": 0.00014, "timeout_s": 60},
+     "model_id": "apac.amazon.nova-micro-v1:0", "input_price_per_1k": 0.000041,
+     "output_price_per_1k": 0.000164, "timeout_s": 60},
     {"key": "ollama-llama3", "display_name": "Llama 3.1 8B on local Ollama", "provider": "ollama",
      "model_id": "llama3.1:8b", "timeout_s": 120},
 ]
