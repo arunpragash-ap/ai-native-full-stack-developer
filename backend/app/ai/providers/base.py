@@ -67,11 +67,13 @@ def inline_schema(schema: type[BaseModel]) -> dict:
     raw = schema.model_json_schema()
     defs = raw.pop("$defs", {})
 
-    def resolve(node):
+    def resolve(node, is_properties: bool = False):
         if isinstance(node, dict):
-            if "$ref" in node:
+            if "$ref" in node and not is_properties:
                 return resolve(defs[node["$ref"].split("/")[-1]])
-            return {k: resolve(v) for k, v in node.items() if k != "title"}
+            # Drop Pydantic's "title" annotations, but never a field that is itself named "title".
+            return {k: resolve(v, is_properties=(k == "properties" and not is_properties))
+                    for k, v in node.items() if is_properties or k != "title"}
         if isinstance(node, list):
             return [resolve(x) for x in node]
         return node

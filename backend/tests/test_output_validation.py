@@ -93,3 +93,14 @@ def test_injection_obedient_model_cannot_fabricate_evidence(db, sf, queue, orgs)
     assert ev.compliance_label == "needs_review"
     assert any("c999" in w for w in ev.validation_warnings)
     assert all(c.citations == [] for c in ev.claims)
+
+
+def test_inline_schema_keeps_fields_named_title():
+    """Regression: the schema sent to Bedrock dropped Finding.title, so real models never returned it."""
+    from app.ai.providers.base import inline_schema
+    from app.ai.schemas import FindingsOut
+
+    item = inline_schema(FindingsOut)["properties"]["findings"]["items"]
+    assert "title" in item["properties"] and "title" in item["required"]
+    assert set(item["required"]) <= set(item["properties"])
+    assert "title" not in item["properties"]["policy_ref"]  # Pydantic's metadata titles are still removed
