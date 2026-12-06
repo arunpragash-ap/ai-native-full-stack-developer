@@ -15,20 +15,26 @@ DECISIONS = {"approved", "rejected", "corrected"}
 
 def human_result(ev: Evaluation, overrides: dict[uuid.UUID, float], rejected_findings: set[uuid.UUID],
                  rejected_claims: set[uuid.UUID]) -> dict:
+    """Recompute the result from the model's raw scores, the reviewer's overrides and the findings the reviewer
+    kept. The compliance cap is applied again here, so rejecting the finding that caused it removes the
+    penalty; a human override is never capped."""
     crit_cfg = ev.config_snapshot["criteria"]
     by_key = {c["key"]: c for c in crit_cfg["criteria"]}
     inputs = []
     for cs in ev.criterion_scores:
         c = by_key[cs.criterion_key]
+        raw = cs.model_score if cs.model_score is not None else cs.score
         inputs.append(scoring.CriterionInput(
             key=cs.criterion_key, weight=c["weight"], pass_threshold=c["pass_threshold"], mandatory=c["mandatory"],
-            is_compliance=c["is_compliance"], score=overrides.get(cs.id, cs.score),
+            is_compliance=c["is_compliance"], score=overrides.get(cs.id, raw),
             # A human override is a human judgement: treat it as evidenced.
             evidence_status="supported" if cs.id in overrides else cs.evidence_status))
-    res = scoring.evaluate(inputs, crit_cfg["pass_threshold"])
     findings = [scoring.FindingInput(severity=f.severity, confidence=f.confidence,
                                      evidence_status=f.evidence_status, policy_ref=f.policy_ref)
                 for f in ev.findings if f.id not in rejected_findings]
+    overridden = {cs.criterion_key for cs in ev.criterion_scores if cs.id in overrides}
+    inputs, _ = scoring.cap_compliance_scores(inputs, findings, keep=overridden)
+    res = scoring.evaluate(inputs, crit_cfg["pass_threshold"])
     kept_msgs = {m for f in ev.findings if f.id not in rejected_findings for m in f.message_ids}
     contradicted = sum(1 for c in ev.claims if c.verdict == "contradicted" and c.id not in rejected_claims
                        and not (set(c.message_ids) & kept_msgs))

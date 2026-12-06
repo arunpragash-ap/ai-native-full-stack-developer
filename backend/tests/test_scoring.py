@@ -86,3 +86,6 @@ def test_compliance_score_capped_when_a_violation_is_supported():
     for f in (FindingInput("low", 0.9, "supported"), FindingInput("high", 0.9, "insufficient"),
               FindingInput("high", 0.3, "supported")):
         assert cap_compliance_scores(crit, [f]) == (crit, [])
+    # A human override is never capped.
+    kept, warnings = cap_compliance_scores(crit, [FindingInput("high", 0.9, "supported")], keep={"policy"})
+    assert [x.score for x in kept] == [100, 100] and warnings == []

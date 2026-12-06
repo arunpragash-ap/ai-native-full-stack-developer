@@ -76,3 +76,39 @@ def test_reviewed_evaluation_becomes_dataset_item(db, sf, queue, orgs, client, a
     assert r.status_code == 201
     assert r.json()["expected_label"] == "violation"
     assert "identity-verification" in r.json()["expected_findings"]
+
+
+def _simulate_cap(db, ev, key="policy_compliance", model_score=95.0):
+    """Make the stored AI row look like the pipeline capped a passing model score because of a finding."""
+    cs = next(s for s in ev.criterion_scores if s.criterion_key == key)
+    threshold = next(c["pass_threshold"] for c in ev.config_snapshot["criteria"]["criteria"] if c["key"] == key)
+    cs.model_score, cs.score = model_score, threshold - 1
+    db.commit()
+    return cs
+
+
+def test_rejecting_the_capping_finding_removes_the_penalty(db, sf, queue, orgs, client, auth):
+    ev = _eval(db, sf, queue, orgs["a"], "refund_window_violation")
+    cs = _simulate_cap(db, ev)
+    rejects = [{"item_type": "finding", "item_id": str(f.id), "decision": "reject"} for f in ev.findings]
+    rejects += [{"item_type": "claim", "item_id": str(c.id), "decision": "reject"}
+                for c in ev.claims if c.verdict in ("contradicted", "insufficient_evidence")]
+    r = client.post(f"/api/evaluations/{ev.id}/reviews", headers=auth(REVIEWER),
+                    json={"decision": "corrected", "item_decisions": rejects})
+    assert r.status_code == 201, r.text
+    # No override: the human result starts from the model's 95, not the capped score.
+    assert r.json()["human_result"]["compliance_label"] != "violation"
+    db.expire_all()
+    assert db.get(CriterionScore, cs.id).score < 95  # the AI row is unchanged
+
+
+def test_kept_finding_still_caps_the_raw_score(db, sf, queue, orgs, client, auth):
+    ev = _eval(db, sf, queue, orgs["a"], "refund_window_violation")
+    cs = _simulate_cap(db, ev)
+    r = client.post(f"/api/evaluations/{ev.id}/reviews", headers=auth(REVIEWER), json={"decision": "approved"})
+    assert r.json()["human_result"]["compliance_label"] == "violation"
+    # Recomputed from the raw 95 with the finding kept: the compliance criterion is capped again.
+    weights = {c["key"]: c["weight"] for c in ev.config_snapshot["criteria"]["criteria"]}
+    expected = sum((cs.score if s.id == cs.id else s.score) * weights[s.criterion_key]
+                   for s in ev.criterion_scores) / sum(weights.values())
+    assert r.json()["human_result"]["overall_score"] == round(expected, 1)

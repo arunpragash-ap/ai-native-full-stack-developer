@@ -106,6 +106,9 @@ class CriterionScore(IdMixin, Base):
     criterion_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     criterion_key: Mapped[str] = mapped_column(String(64))
     score: Mapped[float] = mapped_column(Float)
+    # The model's own score before scoring.cap_compliance_scores lowered it. Equal to score when not capped;
+    # NULL on rows written before this column existed. Human review recomputes the cap from it.
+    model_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     passed: Mapped[bool] = mapped_column(Boolean)
     explanation: Mapped[str] = mapped_column(Text)
     evidence_status: Mapped[str] = mapped_column(String(16))  # supported | insufficient

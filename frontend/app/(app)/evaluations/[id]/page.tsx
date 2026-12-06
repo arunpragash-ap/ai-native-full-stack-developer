@@ -169,6 +169,12 @@ export default function EvaluationPage({ params }: { params: Promise<{ id: strin
                       </span>
                     </div>
                     <p className="mt-0.5 text-sm text-gray-600">{s.explanation}</p>
+                    {s.model_score != null && s.model_score !== s.score && (
+                      <p className="text-xs text-amber-700">
+                        Model scored {s.model_score}; lowered to {s.score} because of a supported policy finding.
+                        Rejecting that finding in review restores the model score.
+                      </p>
+                    )}
                     <div className="flex items-center gap-3">
                       <MessageRefs ids={s.message_ids} onFocus={showFocus} />
                       <Citations citations={s.citations} />

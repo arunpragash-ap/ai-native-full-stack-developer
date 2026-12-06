@@ -106,15 +106,17 @@ def blocking_finding(findings: list[FindingInput]) -> bool:
                and f.confidence >= FINDING_CONFIDENCE_MIN for f in findings)
 
 
-def cap_compliance_scores(criteria: list[CriterionInput], findings: list[FindingInput]
+def cap_compliance_scores(criteria: list[CriterionInput], findings: list[FindingInput],
+                          keep: frozenset[str] | set[str] = frozenset()
                           ) -> tuple[list[CriterionInput], list[str]]:
     """Keep scores consistent with findings: with a supported violation finding, a compliance criterion
-    cannot pass. Returns the adjusted inputs and a warning for every score that was lowered."""
+    cannot pass. Criteria whose key is in `keep` (human overrides) are left as they are.
+    Returns the adjusted inputs and a warning for every score that was lowered."""
     if not blocking_finding(findings):
         return criteria, []
     out, warnings = [], []
     for c in criteria:
-        if c.is_compliance and _clamp(c.score) >= c.pass_threshold:
+        if c.is_compliance and c.key not in keep and _clamp(c.score) >= c.pass_threshold:
             capped = max(0.0, c.pass_threshold - 1)
             warnings.append(f"{c.key}: model score {c.score:g} lowered to {capped:g} because a supported "
                             f"policy finding contradicts a passing compliance score")

@@ -108,7 +108,7 @@ def evaluation(e: Evaluation, review: Review | None = None) -> dict:
              "name": next((c["name"] for c in snap["criteria"]["criteria"] if c["key"] == s.criterion_key), s.criterion_key),
              "weight": next((c["weight"] for c in snap["criteria"]["criteria"] if c["key"] == s.criterion_key), None),
              "mandatory": next((c["mandatory"] for c in snap["criteria"]["criteria"] if c["key"] == s.criterion_key), False),
-             "score": s.score, "passed": s.passed, "explanation": s.explanation,
+             "score": s.score, "model_score": s.model_score, "passed": s.passed, "explanation": s.explanation,
              "evidence_status": s.evidence_status, "message_ids": s.message_ids, "citations": s.citations}
             for s in e.criterion_scores],
         "claims": [{"id": str(c.id), "text": c.text, "verdict": c.verdict, "explanation": c.explanation,

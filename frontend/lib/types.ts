@@ -49,6 +49,8 @@ export interface CriterionScore {
   weight: number;
   mandatory: boolean;
   score: number;
+  /** The model's score before the compliance cap; null on evaluations created before it was stored. */
+  model_score: number | null;
   passed: boolean;
   explanation: string;
   evidence_status: "supported" | "insufficient";

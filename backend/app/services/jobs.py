@@ -261,7 +261,8 @@ def _finalize_success(session_factory, job_id, token, state: dict, wall_ms: int)
         for s in state["scores"]:
             ev.criterion_scores.append(CriterionScore(
                 org_id=job.org_id, criterion_id=uuid.UUID(s["criterion_id"]), criterion_key=s["criterion_key"],
-                score=s["score"], passed=s["passed"], explanation=s["explanation"],
+                score=s["score"], model_score=s.get("model_score", s["score"]), passed=s["passed"],
+                explanation=s["explanation"],
                 evidence_status=s["evidence_status"], message_ids=s["message_ids"],
                 citations=_strip(s["citations"])))
         for c, v in zip(state["claims"], state["verdicts"], strict=False):

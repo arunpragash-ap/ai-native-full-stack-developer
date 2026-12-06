@@ -230,6 +230,7 @@ def build_graph(deps: PipelineDeps):
         inputs, cap_warnings = scoring.cap_compliance_scores(inputs, findings_in)
         capped = {c.key: c.score for c in inputs}
         for s in state["scores"]:
+            s["model_score"] = s["score"]
             s["score"] = capped[s["criterion_key"]]
         res = scoring.evaluate(inputs, crit_cfg["pass_threshold"])
         finding_msgs = {mid for f in state["findings"] for mid in f["message_ids"]}
