@@ -1,37 +1,43 @@
-flowchart LR
-    U["Users (5 roles)<br/>browser"] -->|HTTPS| CF[CloudFront] -->|origin header| ALB[ALB]
-    ALB -->|"/*"| WEB["Next.js web<br/>(Fargate)"]
-    ALB -->|"/api/*"| API["FastAPI api<br/>(Fargate)<br/>JWT cookie + CSRF,<br/>org-scoped repositories"]
-    WEB -.SSR reads.-> API
-
-    subgraph ING["1. Ingestion"]
-        UP["Conversations<br/>JSON / CSV / TXT"] --> PAR[Parse + normalize] --> CONV[("conversations<br/>+ messages")]
-        KB["Policies / FAQs<br/>txt / md / pdf"] --> CH["Chunk + embed<br/>(Titan V2)"] --> VEC[("kb_chunks<br/>pgvector + tsvector")]
+flowchart TB
+    subgraph EDGE["Access (AWS: CloudFront, ALB, ECS Fargate)"]
+        direction LR
+        U["Users (5 roles)<br/>browser"] -->|HTTPS| CF[CloudFront] -->|"secret origin header"| ALB[ALB]
+        ALB -->|"/*"| WEB["Next.js web"]
+        ALB -->|"/api/*"| API["FastAPI api<br/>JWT cookie + CSRF,<br/>org-scoped repositories"]
+        WEB -.SSR reads.-> API
     end
 
-    subgraph EVAL["2. Retrieval + 3. AI evaluation"]
-        JOB["eval_jobs<br/>(outbox)"] --> SQS[[SQS + DLQ]] --> WRK["Worker: LangGraph<br/>sanitize, extract claims,<br/>retrieve, verify, find policy issues,<br/>score, validate citations"]
-        WRK <-->|"hybrid search<br/>WHERE org_id"| VEC
-        WRK <-->|"Converse<br/>Nova Pro / Micro"| BR[Amazon Bedrock]
+    subgraph ING["1. Ingestion"]
+        direction LR
+        UP["Conversations<br/>JSON / CSV / TXT"] --> PAR[Parse + normalize] --> CONV[("conversations<br/>+ messages")]
+        KB["Policies / FAQs<br/>txt / md / pdf"] --> CH["Chunk + embed<br/>Titan V2"] --> VEC[("kb_chunks<br/>pgvector + tsvector")]
+    end
+
+    subgraph EVAL["2. Retrieval + 3. AI evaluation (worker)"]
+        direction LR
+        JOB["eval_jobs<br/>outbox"] --> SQS[["SQS + DLQ"]] --> WRK["LangGraph: sanitize, extract claims,<br/>retrieve, verify, find policy issues,<br/>score, validate citations"]
         WRK --> EV[("evaluations, claims,<br/>findings, citations,<br/>ai_executions")]
+        BR["Amazon Bedrock<br/>Nova Pro / Micro"] <-->|Converse| WRK
     end
 
     subgraph REV["4. Human review"]
-        EV --> HR["Reviewer: override scores,<br/>confirm / reject findings,<br/>feedback"] --> RV[("reviews<br/>AI rows unchanged")]
+        direction LR
+        HR["Reviewer: override scores,<br/>confirm / reject findings,<br/>feedback"] --> RV[("reviews<br/>AI rows unchanged")]
     end
 
     subgraph REG["5. Regression testing"]
-        DS[("Frozen dataset<br/>revision")] --> RR["Baseline vs candidate<br/>config run"] --> GATE{"Gate:<br/>recall, accuracy,<br/>score MAE"}
+        direction LR
+        DS[("Frozen dataset<br/>revision")] --> RR["Baseline vs candidate<br/>config run"] --> GATE{"Gate: recall,<br/>accuracy, score MAE"}
         GATE -->|pass| PRO[Promote]
-        GATE -->|fail| BLK["409 blocked<br/>production unchanged"]
+        GATE -->|fail| BLK["409 blocked,<br/>production unchanged"]
     end
 
-    API --> UP & KB
-    API --> JOB
-    CONV --> JOB
-    API --> HR
-    RV -.human labels.-> DS
-    API --> RR
-    RR --> JOB
+    STORE[("RDS PostgreSQL 16 + pgvector · S3 org/{org_id}/ · Secrets Manager")]
 
-    PG[("RDS PostgreSQL 16 + pgvector")] ~~~ S3[("S3: org/{org_id}/ files")]
+    API --> ING
+    CONV --> JOB
+    VEC -->|"hybrid search, WHERE org_id"| WRK
+    EV --> HR
+    RV -.human labels.-> DS
+    RR -->|"dataset jobs"| JOB
+    REG ~~~ STORE
