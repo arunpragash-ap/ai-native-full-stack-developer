@@ -6,6 +6,54 @@ All diagrams use [Mermaid](https://mermaid.js.org/) and render directly on GitHu
 
 ---
 
+## Overview
+
+![Architecture overview: ingestion, retrieval, AI evaluation, human review and regression testing](architecture.png)
+
+The same diagram as Mermaid source (`docs/diagrams/architecture.mmd`, rendered to `architecture.png`):
+
+```mermaid
+flowchart LR
+    U["Users (5 roles)<br/>browser"] -->|HTTPS| CF[CloudFront] -->|origin header| ALB[ALB]
+    ALB -->|"/*"| WEB["Next.js web<br/>(Fargate)"]
+    ALB -->|"/api/*"| API["FastAPI api<br/>(Fargate)<br/>JWT cookie + CSRF,<br/>org-scoped repositories"]
+    WEB -.SSR reads.-> API
+
+    subgraph ING["1. Ingestion"]
+        UP["Conversations<br/>JSON / CSV / TXT"] --> PAR[Parse + normalize] --> CONV[("conversations<br/>+ messages")]
+        KB["Policies / FAQs<br/>txt / md / pdf"] --> CH["Chunk + embed<br/>(Titan V2)"] --> VEC[("kb_chunks<br/>pgvector + tsvector")]
+    end
+
+    subgraph EVAL["2. Retrieval + 3. AI evaluation"]
+        JOB["eval_jobs<br/>(outbox)"] --> SQS[[SQS + DLQ]] --> WRK["Worker: LangGraph<br/>sanitize, extract claims,<br/>retrieve, verify, find policy issues,<br/>score, validate citations"]
+        WRK <-->|"hybrid search<br/>WHERE org_id"| VEC
+        WRK <-->|"Converse<br/>Nova Pro / Micro"| BR[Amazon Bedrock]
+        WRK --> EV[("evaluations, claims,<br/>findings, citations,<br/>ai_executions")]
+    end
+
+    subgraph REV["4. Human review"]
+        EV --> HR["Reviewer: override scores,<br/>confirm / reject findings,<br/>feedback"] --> RV[("reviews<br/>AI rows unchanged")]
+    end
+
+    subgraph REG["5. Regression testing"]
+        DS[("Frozen dataset<br/>revision")] --> RR["Baseline vs candidate<br/>config run"] --> GATE{"Gate:<br/>recall, accuracy,<br/>score MAE"}
+        GATE -->|pass| PRO[Promote]
+        GATE -->|fail| BLK["409 blocked<br/>production unchanged"]
+    end
+
+    API --> UP & KB
+    API --> JOB
+    CONV --> JOB
+    API --> HR
+    RV -.human labels.-> DS
+    API --> RR
+    RR --> JOB
+
+    PG[("RDS PostgreSQL 16 + pgvector")] ~~~ S3[("S3: org/{org_id}/ files")]
+```
+
+---
+
 ## 1. System context
 
 Who uses the system, and which external systems it talks to.
@@ -41,65 +89,70 @@ flowchart LR
 
 ---
 
-## 2. AWS deployment (production)
+## 2. AWS deployment (ap-south-1, deployed and smoke-tested)
+
+Three CDK stacks (`infra/cdk/`): `QaPlatform-Network`, `QaPlatform-Data`, `QaPlatform-App`.
 
 ```mermaid
 flowchart TB
-    U[Browser] -->|"HTTPS (*.cloudfront.net cert)"| CF[CloudFront]
-    CF -->|"HTTP + secret origin header"| ALB
+    U[Browser] -->|"HTTPS (*.cloudfront.net cert)"| CF["CloudFront<br/>caches only /_next/static/*"]
+    CF -->|"HTTP + X-Origin-Verify header"| ALB
 
-    subgraph VPC["VPC (2 AZs, public subnets, no NAT for cost)"]
-        ALB[Application Load Balancer]
-        subgraph ECS["ECS Fargate cluster"]
-            WEB["web service<br/>Next.js standalone (SSR)"]
-            API["api service<br/>FastAPI + Uvicorn"]
-            WRK["worker service<br/>SQS consumer + LangGraph<br/>+ outbox dispatcher + lease sweeper"]
+    subgraph NET["QaPlatform-Network: VPC, 2 AZs, no NAT"]
+        subgraph PUB["public subnets"]
+            ALB["Application Load Balancer<br/>SG: CloudFront prefix list only<br/>no origin header: 403"]
+            subgraph ECS["QaPlatform-App: ECS Fargate (ARM64)"]
+                WEB["web<br/>Next.js standalone (SSR)"]
+                API["api<br/>FastAPI + Uvicorn"]
+                WRK["worker<br/>outbox dispatcher, SQS consumer,<br/>LangGraph, lease sweeper"]
+                ADM["admin (one-off task)<br/>alembic upgrade + seed"]
+            end
         end
-        RDS[("RDS PostgreSQL 16<br/>+ pgvector")]
+        subgraph ISO["isolated subnets"]
+            RDS[("RDS PostgreSQL 16.16<br/>+ pgvector, db.t4g.micro")]
+        end
     end
 
+    ALB -->|"/api/*"| API
     ALB -->|"/* (default)"| WEB
-    ALB -->|"/api/* (no cache)"| API
     WEB -->|"server-side GET, forwards Cookie"| API
 
-    API --> RDS
-    WRK --> RDS
-
-    API -->|presigned URLs, raw uploads| S3[("S3 bucket<br/>org/{org_id}/...")]
-    WRK --> S3
-
+    API & WRK & ADM --> RDS
+    API & WRK -->|"org/{org_id}/... keys,<br/>presigned SigV4 URLs"| S3[("S3 bucket<br/>private, TLS only")]
     WRK -->|SendMessage| SQS[[SQS eval-queue]]
     SQS -->|ReceiveMessage| WRK
     SQS -->|"poison message, 5 receives"| DLQ[[SQS eval-dlq]]
+    WRK -->|"Converse: Nova Pro / Nova Micro<br/>(APAC inference profiles)"| BR[Amazon Bedrock]
+    API -->|"Titan Text Embeddings V2"| BR
 
-    WRK -->|Converse / InvokeModel| BR[Amazon Bedrock]
-    API -->|embeddings for search| BR
-
-    SM[Secrets Manager<br/>DB creds, JWT secret] -.-> API & WRK
-    API & WRK & WEB -.logs.-> CW[CloudWatch Logs + Metrics]
-    EB[EventBridge Scheduler<br/>nightly regression] -->|"POST /api/internal/regression/scheduled"| API
-    ECR[ECR images] -.-> ECS
+    SM["Secrets Manager<br/>DB credentials, JWT key,<br/>demo password"] -.ECS secrets.-> API & WRK & ADM
+    API & WRK & WEB & ADM -.JSON logs.-> CW["CloudWatch Logs<br/>alarms: queue backlog, dead letters"]
 ```
 
 **Explanation**
 | Component | AWS service | Why this choice |
 |---|---|---|
-| Edge | CloudFront | HTTPS with the default `*.cloudfront.net` certificate (no domain needed), so auth cookies can be `Secure`. Caching is **off** for `/api/*` and for all personalized Next.js pages (only `/_next/static/*` is cached); cookies/headers forwarded. The ALB only accepts CloudFront (managed prefix list + secret origin header). |
-| Web | ECS Fargate (Next.js standalone image) | SSR + middleware need a Node runtime. Same deploy model as the backend. |
-| API | ECS Fargate | Stateless and horizontally scalable behind the ALB. |
-| Worker | ECS Fargate (separate service) | Scales on SQS queue depth independently of the API. Long LLM calls never block HTTP. |
-| Database | RDS PostgreSQL + pgvector | One store for relational data **and** vectors. No extra vector DB to operate. Tenant filters apply in the same SQL query as the similarity search. |
+| Edge | CloudFront | HTTPS with the default `*.cloudfront.net` certificate (no domain needed), so auth cookies can be `Secure`. Caching is **off** for `/api/*` and all personalized pages; only content-hashed `/_next/static/*` is cached. All viewer headers and cookies are forwarded. |
+| Origin lock | ALB security group + listener rules | The ALB security group admits only CloudFront's origin-facing prefix list. Listener rules forward only requests that carry the secret `X-Origin-Verify` header; everything else gets a fixed 403. |
+| Web | ECS Fargate (Next.js standalone image) | SSR and middleware need a Node runtime. Same deploy model as the backend. |
+| API | ECS Fargate | Stateless behind the ALB. Uvicorn trusts `X-Forwarded-*` from the ALB, so cookies are issued `Secure`. |
+| Worker | ECS Fargate (separate service) | Long LLM calls never block HTTP. Scales independently of the API. |
+| Admin task | ECS Fargate one-off task | Runs `alembic upgrade head` and the seeder inside the VPC, because the database has no public endpoint. Started by `infra/scripts/aws_ops.py seed`. |
+| Database | RDS PostgreSQL 16.16 + pgvector | One store for relational data **and** vectors. Isolated subnets; only the task security group may connect, over TLS (`sslmode=require`). |
 | Queue | SQS + DLQ | Managed, at-least-once wake-up signal. Postgres owns job state and the retry budget; the DLQ only catches poison messages, which the sweeper marks failed. |
-| Files | S3 | Raw conversation uploads and KB documents. Keys are prefixed by `org_id`. Downloads only via short-lived presigned URLs. |
-| AI | Bedrock | Many models (Claude, Nova, Llama, Titan) behind one API and IAM. No API keys to manage. |
-| Secrets | Secrets Manager | DB credentials generated by CDK. Nothing secret in the repo. |
-| Scheduling | EventBridge Scheduler | Nightly regression run (bonus). |
-| Observability | CloudWatch + `ai_executions` table | JSON logs and metrics in CloudWatch. Per-stage AI traces queryable in the app. |
-| IaC | AWS CDK (Python) | Same language as the backend; high-level ECS/ALB constructs. |
+| Files | S3 | Raw conversation uploads and KB documents under `org/{org_id}/`. Downloads only via short-lived presigned URLs on the regional endpoint, issued after an ownership check. |
+| AI | Bedrock | Nova Pro and Nova Micro through APAC inference profiles; Titan Text Embeddings V2 for search. IAM auth, no API keys. |
+| Secrets | Secrets Manager | DB credentials, JWT key and the demo login password are generated by AWS and injected by ECS. No secret value is in the repo or the template. |
+| Observability | CloudWatch + `ai_executions` table | JSON logs per service; alarms on queue backlog and dead letters. Per-stage AI traces queryable in the app. |
+| IaC | AWS CDK (Python) | Same language as the backend; high-level ECS/ALB constructs. CI synthesizes all stacks offline on every push. |
 
-**Cost controls:** no NAT gateway (tasks in public subnets, locked by security groups), `db.t4g.micro`, 0.25 vCPU / 0.5 GB tasks, `cdk destroy` after the demo.
+**Least privilege:** the task role may read/write `org/*` in the bucket, list the bucket, send/receive on the evaluation queue, send to the DLQ and invoke only the Nova Pro, Nova Micro and Titan embedding models. The operator profile has no admin rights: it deploys through the CDK bootstrap roles and may run the admin task, read logs and read only the demo-password secret.
 
-**Scaling path (documented, not all built):** worker auto-scaling on `ApproximateNumberOfMessagesVisible`; RDS read replica for reports; private subnets + VPC endpoints instead of public IPs; WAF on the ALB.
+**Verification:** `infra/scripts/smoke_test.py` runs 27 checks through CloudFront: HTTPS and no page caching, direct ALB access refused, login and CSRF rules, a real Nova Micro evaluation through SQS and the worker with knowledge-base citations, the promotion gate returning 409 with production unchanged, presigned links working and rejecting tampering, and cross-organization 404.
+
+**Cost controls:** no NAT gateway (tasks in public subnets, locked by security groups), `db.t4g.micro`, 0.25 vCPU tasks, ARM64. About USD 2–3 per day while running; `cdk destroy --all` removes everything.
+
+**Not built (scaling path):** EventBridge nightly regression run; worker auto-scaling on `ApproximateNumberOfMessagesVisible`; alarm notifications (SNS); private subnets + VPC endpoints instead of public task IPs; WAF; RDS Multi-AZ and read replica.
 
 ---
 
@@ -113,8 +166,8 @@ flowchart LR
         WRK[worker]
         PG[(postgres :5432<br/>pgvector/pgvector:pg16)]
         LS[localstack :4566<br/>S3 + SQS]
-        OL[(ollama :11434<br/>optional profile)]
     end
+    OL[(Ollama<br/>optional, outside Compose,<br/>via OLLAMA_URL)]
     WEB --> API --> PG
     API --> LS
     API -.KB embeddings.-> BR
@@ -368,7 +421,7 @@ erDiagram
 flowchart TB
     REQ["HTTP request<br/>JWT in httpOnly cookie, or Bearer for scripts"] --> AUTH[Verify JWT signature + expiry]
     AUTH --> CSRF{"Cookie auth AND write method?"}
-    CSRF -->|"yes: X-CSRF-Token must equal csrf_token cookie, Origin allowed"| CTX
+    CSRF -->|"yes: X-CSRF-Token = HMAC of the session ID in the JWT, Origin allowed"| CTX
     CSRF -->|"check fails"| F403C[403 csrf_failed]
     CSRF -->|"no (GET or Bearer)"| CTX
     CTX["Build TenantContext<br/>org_id from token<br/>super admin: X-Org-Id, audit-logged"]
@@ -393,7 +446,8 @@ flowchart TB
 | Hallucinated evidence | Cited chunk and message IDs must exist in the supplied context, otherwise they are dropped and marked `insufficient_evidence`. |
 | Broken LLM output | Pydantic validation, one repair retry, then graceful failure. |
 | LLM timeouts / throttling | Per-model timeout, exponential backoff with jitter, optional fallback model, job retries with DLQ. |
-| Cross-site request forgery | FastAPI owns auth. JWT in an `HttpOnly; Secure; SameSite=Lax` cookie, double-submit CSRF token + `Origin` check on every write. Bearer tokens (scripts/tests) skip CSRF because browsers never send them automatically. |
+| Cross-site request forgery | FastAPI owns auth. JWT in an `HttpOnly; Secure; SameSite=Lax` cookie, a session-bound CSRF token (HMAC of the JWT's session ID, returned at login) + `Origin` check on every write. Bearer tokens (scripts/tests) skip CSRF because browsers never send them automatically. |
 | Stale worker overwriting results | Lease token required to finalize. Heartbeat renews the lease and SQS visibility. Cancellation re-checked in the final write transaction. |
-| Secrets in repo | `.env.example` only; Secrets Manager on AWS; IAM task roles (no static keys). |
+| Secrets in repo | `.env.example` only; Secrets Manager on AWS; IAM task roles (no static keys); local operator secrets in the git-ignored `.secrets/`. |
+| Bypassing the CDN | ALB accepts only CloudFront's prefix list and only requests with the secret origin header; RDS has no public endpoint. |
 | Silent model downgrade | Promotion gate bound to the exact candidate hash, the **current production baseline**, the gate dataset revision and current thresholds. Only the latest applicable run counts. Check and pointer update in one locked transaction. Regression runs have fallback disabled. |

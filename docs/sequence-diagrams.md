@@ -40,7 +40,7 @@ sequenceDiagram
 
     U->>CF: POST /api/evaluations, Cookie + header X-CSRF-Token
     CF->>A: forward
-    A->>A: CSRF check: header == csrf_token cookie AND Origin is allowed
+    A->>A: CSRF check: header == HMAC(session ID in JWT) AND Origin is allowed
     alt CSRF check fails
         A-->>U: 403 csrf_failed
     else ok
@@ -51,7 +51,7 @@ sequenceDiagram
 
 **Why:**
 - The JWT lives in an **httpOnly** cookie, so page scripts can never read it (XSS cannot steal it).
-- Because cookies are sent automatically, every state-changing request (POST/PUT/PATCH/DELETE) needs a **CSRF token** (double-submit cookie + `Origin` check). `SameSite=Lax` is a second layer.
+- Because cookies are sent automatically, every state-changing request (POST/PUT/PATCH/DELETE) needs a **CSRF token** (an HMAC of the session ID, returned at login and bound to that session, plus an `Origin` check). `SameSite=Lax` is a second layer.
 - The API also accepts `Authorization: Bearer` for tests and scripts. Bearer requests skip the CSRF check because the browser never sends them automatically.
 - The org comes from the signed token, never from the URL or body. A row from another org returns **404, not 403**, so the ID's existence is not leaked. Next.js middleware only redirects signed-out users. The API is the security boundary.
 

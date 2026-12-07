@@ -1,0 +1,37 @@
+flowchart LR
+    U["Users (5 roles)<br/>browser"] -->|HTTPS| CF[CloudFront] -->|origin header| ALB[ALB]
+    ALB -->|"/*"| WEB["Next.js web<br/>(Fargate)"]
+    ALB -->|"/api/*"| API["FastAPI api<br/>(Fargate)<br/>JWT cookie + CSRF,<br/>org-scoped repositories"]
+    WEB -.SSR reads.-> API
+
+    subgraph ING["1. Ingestion"]
+        UP["Conversations<br/>JSON / CSV / TXT"] --> PAR[Parse + normalize] --> CONV[("conversations<br/>+ messages")]
+        KB["Policies / FAQs<br/>txt / md / pdf"] --> CH["Chunk + embed<br/>(Titan V2)"] --> VEC[("kb_chunks<br/>pgvector + tsvector")]
+    end
+
+    subgraph EVAL["2. Retrieval + 3. AI evaluation"]
+        JOB["eval_jobs<br/>(outbox)"] --> SQS[[SQS + DLQ]] --> WRK["Worker: LangGraph<br/>sanitize, extract claims,<br/>retrieve, verify, find policy issues,<br/>score, validate citations"]
+        WRK <-->|"hybrid search<br/>WHERE org_id"| VEC
+        WRK <-->|"Converse<br/>Nova Pro / Micro"| BR[Amazon Bedrock]
+        WRK --> EV[("evaluations, claims,<br/>findings, citations,<br/>ai_executions")]
+    end
+
+    subgraph REV["4. Human review"]
+        EV --> HR["Reviewer: override scores,<br/>confirm / reject findings,<br/>feedback"] --> RV[("reviews<br/>AI rows unchanged")]
+    end
+
+    subgraph REG["5. Regression testing"]
+        DS[("Frozen dataset<br/>revision")] --> RR["Baseline vs candidate<br/>config run"] --> GATE{"Gate:<br/>recall, accuracy,<br/>score MAE"}
+        GATE -->|pass| PRO[Promote]
+        GATE -->|fail| BLK["409 blocked<br/>production unchanged"]
+    end
+
+    API --> UP & KB
+    API --> JOB
+    CONV --> JOB
+    API --> HR
+    RV -.human labels.-> DS
+    API --> RR
+    RR --> JOB
+
+    PG[("RDS PostgreSQL 16 + pgvector")] ~~~ S3[("S3: org/{org_id}/ files")]

@@ -1,4 +1,4 @@
-# Decisions (draft)
+# Decisions
 
 What was chosen, what was skipped, and why. The README carries a short summary of this file.
 
@@ -25,7 +25,16 @@ What was chosen, what was skipped, and why. The README carries a short summary o
 | **Fallback disabled in regression runs** | A candidate must qualify on its own model's answers. A failed item counts against the gate. |
 | **Violation recall as the gate metric, flagged recall as triage** | Prevents a model from "passing" by downgrading every violation to needs_review. |
 | **KB embedding inline in the API (≤5 MB files)** | Demo documents are small; inline keeps the flow simple. LLM evaluation always runs in the worker. |
-| **AWS CDK in Python** | Same language as the backend; high-level ECS/ALB patterns keep the IaC short. |
+| **AWS CDK in Python, three stacks** | Same language as the backend; high-level ECS/ALB patterns keep the IaC short. Network, Data and App stacks change at different rates, so an app redeploy never touches the database. |
+| **ap-south-1 with Amazon Nova models** | The account's region. Nova Pro and Nova Micro run through APAC inference profiles and need no Marketplace subscription. Models stay registry rows, so another Bedrock model is a data change. |
+| **CloudFront origin lock: prefix list + secret header** | The ALB security group admits only CloudFront, and listener rules forward only requests with the secret `X-Origin-Verify` header (generated locally into the git-ignored `.secrets/`). Anything else gets 403. |
+| **Database in isolated subnets; migrations and seed as a one-off ECS task** | RDS has no public endpoint. The admin task reuses the backend image inside the VPC, so no bastion or tunnel is needed. |
+| **Demo password generated in Secrets Manager** | The public README password is only for local Docker. On AWS every seeded login uses a generated password that the operator fetches into a git-ignored file; it is never printed. |
+| **Operator profile without admin rights** | Deploys through the CDK bootstrap roles; may run the admin task, read logs and read only the demo-password secret. |
+| **Python smoke test instead of Playwright** | The checks that matter (edge headers, CSRF, a real Bedrock evaluation, the 409 gate, presigned-link tampering, tenant 404) are HTTP-level. One `httpx` script with no browser dependency runs them in under a minute. |
+| **Human review re-applies the compliance cap on the raw model score** | Each criterion keeps the model's uncapped score. When a reviewer rejects the finding that lowered it, the penalty is removed; a kept finding still caps; a human override is never capped. |
+| **Versioned benchmark revisions with blind human scoring** | A frozen revision is hash-checked and never edited. A new revision is scored by at least two people who see no model output or expected values, and cannot be frozen while scores are missing or labels conflict. Historical runs keep the revision they used. |
+| **CI synthesizes CDK offline** | Committed placeholder lookups and a synthetic account let `cdk synth` run on every push without AWS credentials. |
 | **No NAT gateway, smallest instance sizes** | Keeps the real AWS demo cheap; documented as a non-production compromise. |
 
 ## Skipped / simplified (and why)
@@ -37,8 +46,13 @@ What was chosen, what was skipped, and why. The README carries a short summary o
 | Langfuse / OpenTelemetry | Time. The `ai_executions` table + CloudWatch JSON logs cover observability. | OTel spans per LangGraph node exported to X-Ray or Langfuse. |
 | MCP integration, multi-model consensus | Bonus items; not core to the graded scenario. | Consensus = run 2 configs and require agreement on violations. |
 | KB ingestion in background worker | Demo docs are small; inline is simpler. | Move to a queue for large PDFs. |
+| EventBridge nightly regression run | Deferred; regression runs are started from the UI or API. | EventBridge Scheduler calling an internal endpoint with a scoped token. |
+| Worker auto-scaling, alarm notifications | One task each is enough for the demo; alarms are visible in CloudWatch. | Step scaling on queue depth; SNS topic on the alarms. |
 | Custom domain + ACM certificate | CloudFront default domain gives HTTPS for free. | Route 53 domain + ACM cert on CloudFront. |
-| Private subnets + VPC endpoints, WAF, autoscaling | Cost and time for a demo deploy. | Documented in architecture.md scaling path. |
+| Private subnets + VPC endpoints for tasks, WAF, RDS Multi-AZ | Cost for a demo deploy (the database is already isolated). | Documented in the architecture.md scaling path. |
 
 ## Honesty notes
-- The guaranteed regression failure in the demo uses a **simulated** lenient model and is labeled as such. The real Bedrock comparison (Nova Pro baseline vs Nova Micro candidate, ap-south-1) is reported separately with whatever result it produced. Claude Haiku stays in the model registry but was not compared: on the test account its AWS Marketplace subscription could not be completed, and Amazon's own Nova models need no Marketplace subscription. Result: both models caught every violation; after two scoring fixes and prompt v2 the gate still blocks Nova Micro on score calibration (MAE 15.0 > 10), see `evaluation-results.md`. The limit stays at 10. The expected scores were author estimates, so the next comparison runs on benchmark revision r2, frozen only after people score the conversations blind (without seeing model output).
+- The guaranteed regression failure in the demo uses a **simulated** lenient model and is labeled as such. The real Bedrock comparison (Nova Pro baseline vs Nova Micro candidate, ap-south-1) is reported separately in `evaluation-results.md`. Claude Haiku stays in the model registry but was not compared: on the test account its AWS Marketplace subscription could not be completed.
+- Result on frozen benchmark r1: both models caught every violation; the gate still blocks Nova Micro on score calibration (MAE 15.0 > 10). The limit stays at 10, and prompts and mocks are not tuned to individual scenarios.
+- r1's expected scores are author estimates. Revision r2 (rude-but-correct replies relabelled as violations, with credit kept for factual accuracy) is a draft until two independent reviewers score it blind; the Nova comparison is then re-run on r2 with the same limit.
+- The seeded demo applies the same Communication Standards rule. The strict mock misses the four dismissive replies (labels them compliant); this is shown, not hidden, and the lenient candidate still fails the gate.
