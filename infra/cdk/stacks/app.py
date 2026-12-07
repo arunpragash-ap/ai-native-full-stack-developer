@@ -103,6 +103,7 @@ class AppStack(Stack):
             queue.grant_send_messages(td.task_role)
             queue.grant_consume_messages(td.task_role)
             dlq.grant_send_messages(td.task_role)
+            dlq.grant_consume_messages(td.task_role)  # the worker's sweeper drains poison messages and fails their jobs
             td.task_role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["bedrock:InvokeModel"],
                 resources=[f"arn:aws:bedrock:{region}:{account}:inference-profile/{p}" for p in BEDROCK_PROFILES]

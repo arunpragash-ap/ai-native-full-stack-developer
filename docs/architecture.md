@@ -152,7 +152,7 @@ flowchart TB
 | Observability | CloudWatch + `ai_executions` table | JSON logs per service; alarms on queue backlog and dead letters. Per-stage AI traces queryable in the app. |
 | IaC | AWS CDK (Python) | Same language as the backend; high-level ECS/ALB constructs. CI synthesizes all stacks offline on every push. |
 
-**Least privilege:** the task role may read/write `org/*` in the bucket, list the bucket, send/receive on the evaluation queue, send to the DLQ and invoke only the Nova Pro, Nova Micro and Titan embedding models. The operator profile has no admin rights: it deploys through the CDK bootstrap roles and may run the admin task, read logs and read only the demo-password secret.
+**Least privilege:** the task role may read/write `org/*` in the bucket, list the bucket, send/receive on the evaluation queue, send to and drain the DLQ and invoke only the Nova Pro, Nova Micro and Titan embedding models. The operator profile has no admin rights: it deploys through the CDK bootstrap roles and may run the admin task, read logs and read only the demo-password secret.
 
 **Verification:** `infra/scripts/smoke_test.py` runs 27 checks through CloudFront: HTTPS and no page caching, direct ALB access refused, login and CSRF rules, a real Nova Micro evaluation through SQS and the worker with knowledge-base citations, the promotion gate returning 409 with production unchanged, presigned links working and rejecting tampering, and cross-organization 404.
 
